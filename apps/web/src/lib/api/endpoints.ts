@@ -83,6 +83,14 @@ export const api = {
     apiRequest<{ clinics: MyClinic[] }>('/clinics', opts),
   createClinic: (input: { name: string; rut?: string | null }) =>
     post<{ clinic: MyClinic }>('/clinics', input),
+  updateClinic: (
+    clinicId: string,
+    input: { name?: string; rut?: string | null },
+  ) =>
+    apiRequest<{ clinic: Clinic }>(`/clinics/${clinicId}`, {
+      method: 'PATCH',
+      body: input,
+    }),
   clinic: (clinicId: string, opts?: Opts) =>
     apiRequest<{ clinic: Clinic & { role: ClinicRole } }>(
       `/clinics/${clinicId}`,

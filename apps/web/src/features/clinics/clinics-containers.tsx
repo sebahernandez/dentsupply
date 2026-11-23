@@ -14,10 +14,14 @@ import { useResource } from '@/hooks/use-resource';
 import { api } from '@/lib/api/endpoints';
 import { isApiError } from '@/lib/api/client';
 import type { ClinicRole, Invitation, Member } from '@/lib/api/types';
-import { errorMessage, describeError } from '@/lib/errors/messages';
+import {
+  describeError,
+  errorMessage,
+  messageForCode,
+} from '@/lib/errors/messages';
 import {
   ClinicList,
-  CreateClinicForm,
+  ClinicForm,
   InvitationsTable,
   InviteForm,
   MembersTable,
@@ -81,7 +85,7 @@ export function NewClinicContainer() {
         solicitudes siguen siendo privados: ningún miembro de la clínica puede
         verlos.
       </p>
-      <CreateClinicForm
+      <ClinicForm
         pending={pending}
         formError={formError}
         fieldErrors={fieldErrors}
@@ -190,14 +194,24 @@ export function ClinicDetailContainer({ clinicId }: { clinicId: string }) {
             </Badge>
           </p>
         </div>
-        <ConfirmButton
-          label="Salir de la clínica"
-          variant="outline"
-          title="¿Salir de la clínica?"
-          description="Dejarás de ser miembro pero conservas tu cuenta y tus datos privados. Para volver necesitarás una nueva invitación."
-          confirmLabel="Salir de la clínica"
-          onConfirm={leave}
-        />
+        <div className="flex flex-wrap gap-2">
+          {isAdmin ? (
+            <Link
+              href={`/clinics/${clinicId}/edit`}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Editar clínica
+            </Link>
+          ) : null}
+          <ConfirmButton
+            label="Salir de la clínica"
+            variant="outline"
+            title="¿Salir de la clínica?"
+            description="Dejarás de ser miembro pero conservas tu cuenta y tus datos privados. Para volver necesitarás una nueva invitación."
+            confirmLabel="Salir de la clínica"
+            onConfirm={leave}
+          />
+        </div>
       </div>
 
       <FormError>{actionError}</FormError>
@@ -315,5 +329,96 @@ function InvitationsSection({ clinicId }: { clinicId: string }) {
         />
       ) : null}
     </SectionCard>
+  );
+}
+
+/** HU-012: edit name and RUT. Only ADMINs; the API enforces it as well. */
+export function EditClinicContainer({ clinicId }: { clinicId: string }) {
+  const load = useCallback(
+    (signal: AbortSignal) => api.clinic(clinicId, { signal }),
+    [clinicId],
+  );
+  const { resource, reload } = useResource(load);
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState<string>();
+  const [formError, setFormError] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  async function handleSubmit(values: { name: string; rut: string }) {
+    setPending(true);
+    setStatus(undefined);
+    setFormError(undefined);
+    setFieldErrors({});
+    try {
+      await api.updateClinic(clinicId, {
+        name: values.name,
+        // An empty RUT clears it.
+        rut: values.rut.trim() === '' ? null : values.rut,
+      });
+      setStatus('Cambios guardados.');
+    } catch (error) {
+      const failure = describeError(error);
+      setFieldErrors(failure.fields);
+      setFormError(failure.formError);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const back = (
+    <Link
+      href={`/clinics/${clinicId}`}
+      className={buttonVariants({ variant: 'outline' })}
+    >
+      Volver a la clínica
+    </Link>
+  );
+  if (resource.status === 'loading') return <PageLoading />;
+  if (resource.status === 'error') {
+    const notFound =
+      isApiError(resource.error) && resource.error.status === 404;
+    return (
+      <div className="grid gap-4">
+        <PageError
+          message={
+            notFound
+              ? 'No encontramos esta clínica.'
+              : errorMessage(resource.error)
+          }
+          onRetry={notFound ? undefined : reload}
+        />
+        <Link
+          href="/clinics"
+          className={buttonVariants({ variant: 'outline' })}
+        >
+          Volver a mis clínicas
+        </Link>
+      </div>
+    );
+  }
+  const clinic = resource.data.clinic;
+  if (clinic.role !== 'ADMIN') {
+    return (
+      <div className="grid gap-4">
+        <PageError message={messageForCode('CLINIC_ADMIN_REQUIRED')} />
+        {back}
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto grid w-full max-w-md gap-4">
+      <h1 className="font-heading text-2xl font-semibold">Editar clínica</h1>
+      <ClinicForm
+        defaultValues={{ name: clinic.name, rut: clinic.rut ?? '' }}
+        submitLabel="Guardar cambios"
+        pendingLabel="Guardando…"
+        cancelHref={`/clinics/${clinicId}`}
+        pending={pending}
+        status={status}
+        formError={formError}
+        fieldErrors={fieldErrors}
+        onSubmit={handleSubmit}
+      />
+    </div>
   );
 }

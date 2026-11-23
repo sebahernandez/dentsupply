@@ -84,13 +84,23 @@ export function ClinicList({ clinics }: { clinics: MyClinic[] }) {
 
 // --- Create clinic (HU-012) -----------------------------------------------
 
-export function CreateClinicForm({
+export function ClinicForm({
+  defaultValues = { name: '', rut: '' },
+  submitLabel = 'Crear clínica',
+  pendingLabel = 'Creando…',
+  cancelHref = '/clinics',
   pending,
+  status,
   formError,
   fieldErrors,
   onSubmit,
 }: {
+  defaultValues?: { name: string; rut: string };
+  submitLabel?: string;
+  pendingLabel?: string;
+  cancelHref?: string;
   pending: boolean;
+  status?: string;
   formError?: string;
   fieldErrors: Record<string, string>;
   onSubmit: (values: { name: string; rut: string }) => void;
@@ -121,26 +131,29 @@ export function CreateClinicForm({
         label="Nombre de la clínica"
         autoComplete="organization"
         hint="Hasta 120 caracteres."
+        defaultValue={defaultValues.name}
         error={fieldErrors.name}
       />
       <TextField
         name="rut"
         label="RUT (opcional)"
         placeholder="12.345.678-5"
-        hint="Formato 12.345.678-5; se valida el dígito verificador."
+        hint="Formato 12.345.678-5; se valida el dígito verificador. Déjalo vacío para quitarlo."
+        defaultValue={defaultValues.rut}
         error={fieldErrors.rut}
       />
       <div className="flex gap-3">
-        <SubmitButton pending={pending} pendingLabel="Creando…">
-          Crear clínica
+        <SubmitButton pending={pending} pendingLabel={pendingLabel}>
+          {submitLabel}
         </SubmitButton>
         <Link
-          href="/clinics"
+          href={cancelHref}
           className={buttonVariants({ variant: 'outline' })}
         >
           Cancelar
         </Link>
       </div>
+      <StatusMessage tone="success">{status}</StatusMessage>
     </form>
   );
 }

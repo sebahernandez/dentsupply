@@ -116,6 +116,99 @@ test.describe('HU-012 crear clínica', () => {
   });
 });
 
+test.describe('HU-012 editar clínica', () => {
+  test('an ADMIN edits name and RUT, and can clear the RUT', async ({
+    page,
+  }) => {
+    await signedInUser(page, 'editor', 'Ana Directora');
+    const clinicId = await createClinic(
+      page,
+      uniqueClinicName('Editable'),
+      VALID_RUT,
+    );
+
+    await page.getByRole('link', { name: 'Editar clínica' }).click();
+    await expect(page).toHaveURL(new RegExp(`/clinics/${clinicId}/edit$`));
+    // Cache Components keeps earlier pages mounted but hidden: use the visible form.
+    const form = page.locator('form:visible');
+    await expect(form.getByLabel('RUT (opcional)')).toHaveValue('12345678-5');
+
+    // Invalid inputs: per-field errors, nothing saved.
+    await form.getByLabel('Nombre de la clínica').fill('x'.repeat(121));
+    await form.getByLabel('RUT (opcional)').fill('12.345.678-9');
+    await form.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(
+      page.getByText(
+        'El nombre de la clínica no puede superar los 120 caracteres',
+      ),
+    ).toBeVisible();
+    await expect(page.getByText('El RUT no es válido')).toBeVisible();
+    await expect(form.getByLabel('Nombre de la clínica')).toBeFocused();
+
+    // Valid: saved and persisted.
+    const newName = uniqueClinicName('Renombrada');
+    await form.getByLabel('Nombre de la clínica').fill(newName);
+    await form.getByLabel('RUT (opcional)').fill('7.654.321-6');
+    await form.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText('Cambios guardados.')).toBeVisible();
+    await page.reload();
+    await expect(form.getByLabel('Nombre de la clínica')).toHaveValue(newName);
+    await expect(form.getByLabel('RUT (opcional)')).toHaveValue('7654321-6');
+
+    // Clearing the RUT works.
+    await form.getByLabel('RUT (opcional)').fill('');
+    await form.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText('Cambios guardados.')).toBeVisible();
+    await page.goto(`/clinics/${clinicId}`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: newName }),
+    ).toBeVisible();
+    await expect(page.getByText(/^RUT /)).toHaveCount(0);
+  });
+
+  test('a MEMBER has no edit entry and the edit route is refused', async ({
+    page,
+    browser,
+  }) => {
+    await signedInUser(page, 'admin7', 'Ana Directora');
+    const clinicId = await createClinic(page, uniqueClinicName('SoloAdmin'));
+    const memberContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const memberPage = await memberContext.newPage();
+    const member = newUser('editmember', 'Mario Miembro');
+    await createVerifiedUser(memberPage, member);
+    await memberPage.request.post('/api/auth/login', {
+      headers: { origin: WEB_ORIGIN },
+      data: { email: member.email, password: member.password },
+    });
+    await invite(page, member.email);
+    await memberPage.goto(await invitationLink(member.email));
+    await memberPage
+      .getByRole('button', { name: 'Aceptar invitación' })
+      .click();
+    await expect(memberPage).toHaveURL(new RegExp(`/clinics/${clinicId}$`));
+
+    await expect(
+      memberPage.getByRole('link', { name: 'Editar clínica' }),
+    ).toHaveCount(0);
+    await memberPage.goto(`/clinics/${clinicId}/edit`);
+    await expect(
+      memberPage.getByText(
+        'Esta acción requiere el rol de administrador de la clínica.',
+      ),
+    ).toBeVisible();
+    await expect(memberPage.getByLabel('Nombre de la clínica')).toHaveCount(0);
+
+    // The API is the authority: a direct PATCH is refused too.
+    const patch = await memberPage.request.patch(`/api/clinics/${clinicId}`, {
+      headers: { origin: WEB_ORIGIN },
+      data: { name: 'Hackeada' },
+    });
+    expect(patch.status()).toBe(403);
+    expect((await patch.json()).code).toBe('CLINIC_ADMIN_REQUIRED');
+    await memberContext.close();
+  });
+});
+
 test.describe('HU-013 invitaciones y HU-014 membresías', () => {
   test('invites a new professional, who signs up through the link and joins as a member', async ({
     page,

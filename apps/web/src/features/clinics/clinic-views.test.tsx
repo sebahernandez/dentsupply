@@ -2,11 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Invitation, Member } from '@/lib/api/types';
-import {
-  CreateClinicForm,
-  InvitationsTable,
-  MembersTable,
-} from './clinic-views';
+import { ClinicForm, InvitationsTable, MembersTable } from './clinic-views';
 
 const members: Member[] = [
   {
@@ -28,10 +24,10 @@ const members: Member[] = [
 ];
 const specialties = [{ key: 'ORTHODONTICS', label: 'Ortodoncia' }];
 
-describe('CreateClinicForm', () => {
+describe('ClinicForm', () => {
   it('shows the RUT format hint and API errors per field', () => {
     render(
-      <CreateClinicForm
+      <ClinicForm
         pending={false}
         fieldErrors={{
           name: 'El nombre de la clínica es obligatorio',
@@ -45,6 +41,51 @@ describe('CreateClinicForm', () => {
     );
     expect(screen.getByLabelText('Nombre de la clínica')).toBeInvalid();
     expect(screen.getByLabelText('Nombre de la clínica')).toHaveFocus();
+  });
+});
+
+describe('ClinicForm (edit)', () => {
+  it('is prefilled and shows the API errors for name and RUT', () => {
+    render(
+      <ClinicForm
+        defaultValues={{ name: 'Clínica Sonrisa', rut: '12345678-5' }}
+        submitLabel="Guardar cambios"
+        pending={false}
+        fieldErrors={{
+          name: 'El nombre de la clínica no puede superar los 120 caracteres',
+          rut: 'El RUT no es válido',
+        }}
+        onSubmit={() => undefined}
+      />,
+    );
+    expect(screen.getByLabelText('Nombre de la clínica')).toHaveValue(
+      'Clínica Sonrisa',
+    );
+    expect(screen.getByLabelText('RUT (opcional)')).toHaveValue('12345678-5');
+    expect(screen.getByLabelText('RUT (opcional)')).toHaveAccessibleDescription(
+      /Déjalo vacío para quitarlo.*El RUT no es válido/,
+    );
+    expect(screen.getByLabelText('Nombre de la clínica')).toBeInvalid();
+    expect(
+      screen.getByRole('button', { name: 'Guardar cambios' }),
+    ).toBeEnabled();
+  });
+
+  it('submits an emptied RUT as an empty string', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <ClinicForm
+        defaultValues={{ name: 'Clínica Sonrisa', rut: '12345678-5' }}
+        submitLabel="Guardar cambios"
+        pending={false}
+        fieldErrors={{}}
+        onSubmit={onSubmit}
+      />,
+    );
+    await user.clear(screen.getByLabelText('RUT (opcional)'));
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(onSubmit).toHaveBeenCalledWith({ name: 'Clínica Sonrisa', rut: '' });
   });
 });
 
