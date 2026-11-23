@@ -22,6 +22,7 @@
 - (23-11-2026) HU-015: un recurso ajeno responde 404, idéntico a uno inexistente; el panel de clínica muestra de cada miembro solo nombre, email, especialidad, rol y fecha de ingreso; los recursos privados usan UUID aleatorios; la suite de aislamiento es obligatoria para cada endpoint de recursos privados.
 - (23-11-2026) Cualquier miembro de una clínica (ADMIN o MEMBER) ve la lista de miembros con los mismos campos permitidos; las invitaciones solo las ve un ADMIN. Invitar a un email con invitación pendiente reemplaza su enlace en lugar de duplicarla.
 - (23-11-2026) HU-001: búsqueda anónima válida = al menos 2 caracteres útiles, ejecutada sin error y con 1 o más resultados; repetir o paginar no consume cupo. Cupo por cookie de visitante firmada y HttpOnly (vigencia 1 año, contador en base de datos) más tope de 10 búsquedas anónimas válidas cada 24 horas por hash de IP (HMAC con secreto, retención 30 días, nunca en claro). Sin fingerprinting del navegador.
+- (23-11-2026) HU-002: una sola consulta pendiente (la más reciente) por cookie de visitante, vigente 24 horas; se ofrece a la primera cuenta verificada que se autentica en ese navegador y nunca se ejecuta sola; ejecutada o descartada se elimina. Caso borde aceptado: en un navegador compartido se ofrece a la primera persona que inicia sesión.
 # Abiertas
 - Precio y pasarela de suscripciones, gracia y reactivación.
 - Límites de carga, modelo IA, presupuesto y retención.
