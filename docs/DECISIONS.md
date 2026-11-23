@@ -9,9 +9,10 @@
 - Precio desconocido: mostrar “Precio por consultar”, incluir en RFQ, excluir de subtotal numérico y advertir total incompleto.
 - Analítica de proveedores solo agregada y con umbral mínimo de privacidad.
 - (23-11-2026) Producto renombrado a DentSupply y dedicado solo al área odontológica; mismas funciones que la v1. Reemplaza el alcance multi-especialidad de MedSupply AI.
+- (23-11-2026) Identidad con Supabase Auth (email/contraseña con verificación, recuperación, OIDC y sesiones). La API NestJS valida el JWT y aplica la autorización por propietario y tenant; Supabase Auth no decide permisos de negocio.
 # Abiertas
 - Precio y pasarela de suscripciones, gracia y reactivación.
-- Identidad/sesiones, límites de carga, modelo IA, presupuesto y retención.
+- Límites de carga, modelo IA, presupuesto y retención.
 - Dominios y permisos concretos de fuentes públicas; proveedores piloto.
 - Umbrales de matching y privacidad estadística; impuestos, divisas y despacho.
 - Infraestructura final, respaldos, regulación y revisión legal.
