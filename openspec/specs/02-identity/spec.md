@@ -353,24 +353,39 @@ El sistema SHALL permitir a un ADMIN invitar por correo a una clínica mediante 
 - **THEN** el backend lo rechaza sin revelar datos de la clínica
 
 ### Requirement: HU-014 Multimembresía
-El sistema SHALL cumplir: Pertenecer a varias clínicas; revocación elimina permisos de clínica pero no datos personales.
+El sistema SHALL permitir que un profesional pertenezca a varias clínicas a la vez, y la revocación de una membresía SHALL eliminar sus permisos en esa clínica sin afectar su cuenta ni sus datos personales.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Pertenecer a varias clínicas
+- **GIVEN** un profesional miembro de una clínica
+- **WHEN** acepta una invitación de otra clínica
+- **THEN** es miembro de ambas, con un rol independiente en cada una
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «multimembresía»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Roles independientes por clínica
+- **GIVEN** un profesional que es ADMIN en la clínica A y MEMBER en la clínica B
+- **WHEN** intenta administrar la clínica B
+- **THEN** el backend lo rechaza, porque los permisos se evalúan por clínica
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: ADMIN quita a un miembro
+- **GIVEN** un ADMIN de la clínica
+- **WHEN** quita a un miembro, aunque sea otro ADMIN, siempre que quede al menos un ADMIN
+- **THEN** ese miembro pierde los permisos de esa clínica desde su siguiente solicitud
+- **AND** conserva su cuenta, sus otras membresías y todos sus recursos privados
+- **AND** se registra un evento de auditoría
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Salir voluntariamente
+- **GIVEN** un miembro de la clínica que no es su único ADMIN
+- **WHEN** decide salir
+- **THEN** deja de ser miembro y conserva su cuenta y sus recursos privados
+
+#### Scenario: Volver a una clínica
+- **GIVEN** un profesional que fue quitado o salió de una clínica
+- **WHEN** quiere volver
+- **THEN** necesita una nueva invitación, y la membresía anterior no se reactiva sola
+
+#### Scenario: Usuario no autorizado
+- **GIVEN** un miembro sin rol ADMIN o un usuario ajeno a la clínica
+- **WHEN** intenta quitar a un miembro
+- **THEN** el backend lo rechaza sin modificar nada
 
 ### Requirement: HU-015 Privacidad
 El sistema SHALL cumplir: Búsquedas, documentos, listas y RFQ son privados incluso ante administradores de clínicas; panel de clínica solo miembros e invitaciones, sin métricas de actividad.

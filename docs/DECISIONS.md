@@ -18,9 +18,11 @@
 - (23-11-2026) HU-011: cambiar el email exige confirmar identidad con la contraseña actual o un ingreso con Google de los últimos 5 minutos; el nuevo email se verifica con un enlace de un uso de 24 horas y el anterior sigue vigente hasta confirmar y recibe un aviso. Una cuenta solo-Google crea contraseña con un enlace a su email de 1 hora. Google solo se desvincula si existe otro método de acceso.
 - (23-11-2026) HU-012: roles de clínica ADMIN y MEMBER (distintos de OWNER/MANAGER/VIEWER de proveedores). Cualquier profesional verificado con especialidad completa puede crear una clínica y queda como ADMIN; puede haber varios ADMIN y siempre al menos uno. Nombre obligatorio de 1 a 120 caracteres; RUT opcional, con validación de dígito verificador y sin exigir unicidad (sucursales).
 - (23-11-2026) HU-013: solo un ADMIN invita, eligiendo rol MEMBER o ADMIN; enlace de un solo uso con vigencia de 7 días, ligado al email invitado (solo lo acepta una cuenta verificada con ese email); la respuesta al invitar no revela si existe cuenta; revocar o reenviar invalida el enlace anterior.
+- (23-11-2026) HU-014: sin límite de clínicas por profesional; roles independientes por clínica; cualquier ADMIN puede quitar a otro miembro (incluido otro ADMIN) si queda al menos un ADMIN; la revocación aplica desde la siguiente solicitud porque los permisos se evalúan por request y no se guardan en la sesión; volver requiere una nueva invitación.
 # Abiertas
 - Precio y pasarela de suscripciones, gracia y reactivación.
 - Límites de carga, modelo IA, presupuesto y retención.
 - Dominios y permisos concretos de fuentes públicas; proveedores piloto.
 - Umbrales de matching y privacidad estadística; impuestos, divisas y despacho.
 - Infraestructura final, respaldos, regulación y revisión legal.
+- Valor de la clínica en v1: con las reglas actuales la membresía solo da acceso al panel de miembros e invitaciones. Definir si habrá recursos compartidos a nivel de clínica (por ejemplo listas o RFQ).
