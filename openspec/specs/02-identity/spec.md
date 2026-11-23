@@ -207,24 +207,59 @@ El sistema SHALL permitir restablecer la contraseña mediante un enlace de un so
 - **THEN** registra un evento de auditoría sin la contraseña ni el token
 
 ### Requirement: HU-011 Perfil
-El sistema SHALL cumplir: Permitir editar nombre/especialidad odontológica; cambios de email requieren verificación.
+El sistema SHALL permitir al titular editar su nombre y especialidad odontológica, SHALL exigir verificación del nuevo email antes de aplicar un cambio de email, y SHALL impedir que la cuenta quede sin método de acceso.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Editar nombre o especialidad
+- **GIVEN** un usuario con sesión activa
+- **WHEN** cambia su nombre o elige otra especialidad del catálogo
+- **THEN** el cambio se guarda y se registra un evento de auditoría
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «perfil»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Datos de perfil inválidos
+- **GIVEN** un usuario con sesión activa
+- **WHEN** envía un nombre vacío o una especialidad fuera del catálogo
+- **THEN** se rechaza con un error por campo y el perfil no cambia
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Solicitar cambio de email
+- **GIVEN** un usuario con sesión activa
+- **WHEN** solicita cambiar su email y confirma su identidad con la contraseña actual, o con un ingreso con Google de los últimos 5 minutos si no tiene contraseña
+- **THEN** se envía al nuevo email un enlace de un solo uso válido por 24 horas
+- **AND** el email actual sigue vigente hasta que se confirme el nuevo
+- **AND** al email actual le llega un aviso de la solicitud
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Cambio de email sin confirmar identidad
+- **GIVEN** un usuario con sesión activa
+- **WHEN** solicita cambiar su email con una contraseña incorrecta o con un ingreso con Google de hace más de 5 minutos
+- **THEN** se rechaza la solicitud y no se envía ningún enlace
+
+#### Scenario: Confirmar cambio de email
+- **GIVEN** un enlace de cambio de email válido
+- **WHEN** el usuario lo abre
+- **THEN** el email de la cuenta pasa a ser el nuevo y el enlace queda inutilizable
+
+#### Scenario: Nuevo email ya en uso
+- **GIVEN** un email que ya pertenece a otra cuenta
+- **WHEN** un usuario solicita cambiarse a ese email
+- **THEN** la respuesta es idéntica a la de una solicitud válida y no se modifica ninguna cuenta
+
+#### Scenario: Crear contraseña en una cuenta creada con Google
+- **GIVEN** una cuenta sin contraseña local
+- **WHEN** el titular solicita crear una contraseña
+- **THEN** recibe en su email un enlace de un solo uso válido por 1 hora para definirla según la política de HU-007
+
+#### Scenario: Desvincular Google con otro método disponible
+- **GIVEN** una cuenta con contraseña local y Google vinculado
+- **WHEN** el titular desvincula Google
+- **THEN** la identidad de Google deja de dar acceso y se registra un evento de auditoría
+
+#### Scenario: Desvincular el único método de acceso
+- **GIVEN** una cuenta cuyo único método de acceso es Google
+- **WHEN** el titular intenta desvincular Google
+- **THEN** se rechaza y se le indica que primero cree una contraseña
+
+#### Scenario: Perfil ajeno
+- **GIVEN** un usuario con sesión activa
+- **WHEN** intenta leer o editar el perfil de otro usuario
+- **THEN** el backend lo rechaza sin revelar si ese usuario existe
 
 ### Requirement: HU-012 Crear clínica
 El sistema SHALL cumplir: Crear organización y asignar administrador sin transferir propiedad de recursos privados.
