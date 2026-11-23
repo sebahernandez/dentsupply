@@ -302,24 +302,55 @@ El sistema SHALL permitir a un profesional verificado crear una clínica, de la 
 - **THEN** se rechaza con un error por campo y no se crea la clínica
 
 ### Requirement: HU-013 Invitaciones
-El sistema SHALL cumplir: Invitar por correo con token caducable; aceptar no concede acceso a datos privados.
+El sistema SHALL permitir a un ADMIN invitar por correo a una clínica mediante un enlace de un solo uso con caducidad, y aceptar la invitación SHALL NOT conceder acceso a datos privados de ningún miembro.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Enviar invitación
+- **GIVEN** un ADMIN de la clínica
+- **WHEN** invita a un email con rol MEMBER o ADMIN
+- **THEN** se envía un enlace de un solo uso válido por 7 días
+- **AND** la invitación aparece como pendiente en el panel de la clínica
+- **AND** la respuesta es la misma exista o no una cuenta con ese email
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «invitaciones»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Aceptar con la cuenta correcta
+- **GIVEN** una invitación vigente
+- **WHEN** el invitado la acepta con sesión iniciada en una cuenta verificada con el mismo email invitado
+- **THEN** pasa a ser miembro con el rol indicado y el enlace queda inutilizable
+- **AND** no obtiene acceso a búsquedas, listas, documentos ni RFQ de otros miembros
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Invitado sin cuenta
+- **GIVEN** una invitación vigente a un email sin cuenta
+- **WHEN** el invitado abre el enlace
+- **THEN** se le ofrece registrarse, y tras verificar su email puede aceptar la invitación si sigue vigente
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Aceptar con otra cuenta
+- **GIVEN** una invitación vigente
+- **WHEN** alguien intenta aceptarla con sesión iniciada en una cuenta de otro email
+- **THEN** se rechaza y la invitación sigue pendiente
+
+#### Scenario: Rechazar invitación
+- **GIVEN** una invitación vigente
+- **WHEN** el invitado la rechaza
+- **THEN** la invitación queda cerrada y el ADMIN ve que fue rechazada
+
+#### Scenario: Revocar o reenviar
+- **GIVEN** una invitación pendiente
+- **WHEN** un ADMIN la revoca o la reenvía
+- **THEN** el enlace anterior queda inutilizable y, si se reenvió, solo el nuevo funciona
+
+#### Scenario: Enlace vencido, usado o alterado
+- **GIVEN** un enlace de invitación vencido, revocado, ya usado o alterado
+- **WHEN** alguien lo abre
+- **THEN** se informa que la invitación no es válida y no se crea ninguna membresía
+
+#### Scenario: Ya es miembro
+- **GIVEN** un email que ya pertenece a un miembro de la clínica
+- **WHEN** un ADMIN intenta invitarlo
+- **THEN** se rechaza indicando que ya es miembro
+
+#### Scenario: Usuario no autorizado
+- **GIVEN** un miembro sin rol ADMIN o un usuario ajeno a la clínica
+- **WHEN** intenta invitar, revocar o ver invitaciones
+- **THEN** el backend lo rechaza sin revelar datos de la clínica
 
 ### Requirement: HU-014 Multimembresía
 El sistema SHALL cumplir: Pertenecer a varias clínicas; revocación elimina permisos de clínica pero no datos personales.
