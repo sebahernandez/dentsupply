@@ -14,3 +14,8 @@ node_modules/
 dist/
 build/
 coverage/
+
+# Turborepo / Next.js / TypeScript
+.turbo/
+.next/
+*.tsbuildinfo
