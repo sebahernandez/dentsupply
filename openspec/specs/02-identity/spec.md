@@ -6,24 +6,67 @@ Identidad y organizaciones: registro, sesiones, recuperación de cuenta, clínic
 ## Requirements
 
 ### Requirement: HU-007 Registro local
-El sistema SHALL cumplir: Registrar nombre, email, especialidad odontológica y contraseña segura con verificación de correo.
+El sistema SHALL registrar a un profesional con nombre, email, especialidad odontológica y contraseña segura, y SHALL exigir verificación de correo antes de permitir el acceso.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+El catálogo de especialidades está definido en `docs/DECISIONS.md` (23-11-2026).
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «registro local»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Registro válido
+- **GIVEN** un visitante sin cuenta
+- **WHEN** envía nombre, email, especialidad válida y contraseña que cumple la política
+- **THEN** se crea una cuenta en estado no verificado
+- **AND** se envía un correo con un enlace de verificación
+- **AND** la respuesta es genérica («Revisa tu correo para continuar»)
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Email ya registrado
+- **GIVEN** una cuenta existente con ese email
+- **WHEN** un visitante intenta registrarse con el mismo email
+- **THEN** la respuesta es idéntica a la del registro válido, sin revelar que el email existe
+- **AND** no se crea una segunda cuenta ni se modifica la existente
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Contraseña insegura
+- **GIVEN** un visitante sin cuenta
+- **WHEN** envía una contraseña de menos de 12 caracteres o de más de 128
+- **THEN** se rechaza con un error de validación que indica la regla incumplida
+- **AND** no se crea la cuenta
+
+#### Scenario: Datos incompletos o especialidad inválida
+- **GIVEN** un visitante sin cuenta
+- **WHEN** omite un campo obligatorio, envía un email mal formado o una especialidad fuera del catálogo
+- **THEN** se rechaza con un error por campo
+- **AND** no se crea la cuenta
+
+#### Scenario: Verificación exitosa
+- **GIVEN** una cuenta no verificada con un enlace emitido hace menos de 24 horas
+- **WHEN** el usuario abre el enlace
+- **THEN** la cuenta queda verificada y el enlace queda inutilizable
+
+#### Scenario: Enlace vencido o ya usado
+- **GIVEN** un enlace de verificación vencido o ya consumido
+- **WHEN** el usuario lo abre
+- **THEN** se informa que el enlace no es válido y se ofrece reenviar uno nuevo
+- **AND** la cuenta no cambia de estado
+
+#### Scenario: Acceso sin verificar
+- **GIVEN** una cuenta no verificada
+- **WHEN** el usuario intenta iniciar sesión con credenciales correctas
+- **THEN** no se crea sesión y se ofrece reenviar el correo de verificación
+
+#### Scenario: Registros concurrentes
+- **GIVEN** dos solicitudes simultáneas con el mismo email, sin distinguir mayúsculas ni espacios
+- **WHEN** el sistema las procesa
+- **THEN** existe exactamente una cuenta para ese email
+
+#### Scenario: Falla del envío de correo
+- **GIVEN** el servicio de correo no está disponible
+- **WHEN** un visitante completa un registro válido
+- **THEN** la cuenta queda creada como no verificada y el usuario puede pedir el reenvío
+- **AND** el sistema no afirma que el correo fue enviado
+
+#### Scenario: Auditoría sin secretos
+- **GIVEN** cualquier registro o verificación
+- **WHEN** el sistema lo procesa
+- **THEN** registra un evento de auditoría con actor, acción y resultado
+- **AND** el evento no contiene la contraseña ni el token
 
 ### Requirement: HU-008 Google OIDC
 El sistema SHALL cumplir: Autenticar con OIDC validado sin fusionar cuentas inseguramente.
