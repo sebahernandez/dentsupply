@@ -1,7 +1,7 @@
 # Plan de tareas
 - [x] 01. Validar formato OpenSpec con CLI y decisiones bloqueantes (decisiones de fases 06–10 se cierran al iniciar cada fase)
 - [x] 02. Inicializar pnpm/Turborepo, Next.js, NestJS, workers y Docker Compose
-- [ ] 03. Configurar CI, linters, tests, Prisma y observabilidad
+- [x] 03. Configurar CI, linters, tests, Prisma y observabilidad
 - [ ] 04. Implementar identidad, organizaciones, sesiones y permisos (HU-007–015)
 - [ ] 05. Implementar búsqueda, límite anónimo atómico e historial (HU-001–006)
 - [ ] 06. Implementar catálogo canónico y revisión de matches (HU-024–029)

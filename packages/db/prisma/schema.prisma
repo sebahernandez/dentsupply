@@ -1,0 +1,12 @@
+// Prisma schema for DentSupply.
+// Domain models are added by the tasks that own them (identity in task 04, etc.).
+// The datasource URL lives in prisma.config.ts (Prisma 7).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}

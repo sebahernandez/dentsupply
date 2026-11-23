@@ -1,0 +1,15 @@
+node_modules
+dist
+.next
+.turbo
+coverage
+pnpm-lock.yaml
+**/generated
+# Specs and decision records are owned by their own workflow.
+docs
+openspec
+AGENTS.md
+CLAUDE.md
+next-env.d.ts
+test-results
+playwright-report

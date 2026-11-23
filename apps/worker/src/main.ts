@@ -1,6 +1,9 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
+import { createLogger } from '@dentsupply/logger';
+import { handleHealthJob } from './health-job.js';
 
+const logger = createLogger({ service: 'worker' });
 const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
 
 // BullMQ workers require maxRetriesPerRequest to be null.
@@ -11,17 +14,19 @@ const healthQueue = new Queue('health', { connection });
 const healthWorker = new Worker(
   'health',
   async (job) => {
-    console.log(`[worker] processed job ${job.id} (${job.name})`);
+    const result = handleHealthJob(job);
+    logger.info(result, 'job processed');
+    return result;
   },
   { connection },
 );
 
 healthWorker.on('failed', (job, err) => {
-  console.error(`[worker] job ${job?.id} failed: ${err.message}`);
+  logger.error({ jobId: job?.id, err }, 'job failed');
 });
 
 await healthWorker.waitUntilReady();
-console.log('[worker] connected to Redis');
+logger.info('connected to Redis');
 
 // Enqueue one example job so a fresh start shows the pipeline working.
 await healthQueue.add('ping', { at: new Date().toISOString() });
@@ -30,7 +35,7 @@ let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`[worker] received ${signal}, shutting down`);
+  logger.info({ signal }, 'shutting down');
   await healthWorker.close();
   await healthQueue.close();
   connection.disconnect();
