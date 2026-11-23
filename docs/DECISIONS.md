@@ -12,6 +12,7 @@
 - (23-11-2026) Base de datos PostgreSQL propia, local con Docker Compose, gestionada con Prisma.
 - (23-11-2026) Identidad con Better Auth sobre la misma base PostgreSQL (adaptador Prisma): email/contraseña con verificación, recuperación con token de un uso, OIDC, CSRF y sesiones en base de datos con revocación inmediata. Integración NestJS vía @thallesp/nestjs-better-auth. Better Auth solo autentica: roles, clínicas, invitaciones y autorización por propietario y tenant se modelan en el dominio propio de la API, sin el plugin de organizaciones. Reemplaza la elección previa de Supabase Auth.
 - (23-11-2026) HU-007: contraseña de 12 a 128 caracteres sin reglas de composición (NIST 800-63B); enlace de verificación de un uso con vigencia de 24 horas; catálogo de especialidades: Odontología general, Ortodoncia, Endodoncia, Periodoncia, Implantología, Rehabilitación oral, Odontopediatría, Cirugía maxilofacial, Radiología oral, Otra. Límite de registros por IP y verificación de contraseñas filtradas quedan abiertos.
+- (23-11-2026) HU-008: nunca se vincula automáticamente una identidad de Google a una cuenta existente (protección contra pre-toma de cuenta); la vinculación solo es explícita desde una sesión activa. Una cuenta creada con Google debe completar su especialidad odontológica antes de usar la plataforma. Desvincular Google cuando es el único método de acceso se define junto con HU-011.
 # Abiertas
 - Precio y pasarela de suscripciones, gracia y reactivación.
 - Límites de carga, modelo IA, presupuesto y retención.

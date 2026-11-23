@@ -69,24 +69,50 @@ El catálogo de especialidades está definido en `docs/DECISIONS.md` (23-11-2026
 - **AND** el evento no contiene la contraseña ni el token
 
 ### Requirement: HU-008 Google OIDC
-El sistema SHALL cumplir: Autenticar con OIDC validado sin fusionar cuentas inseguramente.
+El sistema SHALL permitir autenticarse con Google mediante OIDC validado y SHALL NOT vincular automáticamente una identidad de Google a una cuenta existente.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Primer ingreso con Google
+- **GIVEN** un usuario sin cuenta en DentSupply
+- **WHEN** se autentica con Google y Google informa el email como verificado
+- **THEN** se crea una cuenta verificada asociada a esa identidad de Google
+- **AND** antes de usar la plataforma debe completar su especialidad odontológica
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «google oidc»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Ingreso recurrente
+- **GIVEN** una cuenta ya vinculada a una identidad de Google
+- **WHEN** el usuario se autentica con esa identidad
+- **THEN** se crea una sesión para esa cuenta
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Email de Google coincide con una cuenta local
+- **GIVEN** una cuenta local existente con el mismo email, verificada o no
+- **WHEN** alguien se autentica con Google usando ese email
+- **THEN** no se crea sesión ni se vinculan las cuentas
+- **AND** se indica que inicie sesión con su método actual y vincule Google desde su perfil
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Vinculación explícita
+- **GIVEN** un usuario con sesión activa en su cuenta local
+- **WHEN** elige vincular Google y se autentica con una identidad cuyo email coincide y está verificado
+- **THEN** la identidad de Google queda asociada a su cuenta
+- **AND** se registra un evento de auditoría
+
+#### Scenario: Email de Google no verificado
+- **GIVEN** Google informa el email como no verificado
+- **WHEN** el usuario completa la autenticación
+- **THEN** no se crea cuenta ni sesión
+
+#### Scenario: Respuesta OIDC inválida
+- **GIVEN** una respuesta de Google con state, nonce, emisor, audiencia o firma inválidos, o un token vencido
+- **WHEN** el sistema la procesa
+- **THEN** la rechaza sin crear cuenta ni sesión y registra el intento sin datos del token
+
+#### Scenario: Usuario cancela en Google
+- **GIVEN** un usuario que inicia el flujo con Google
+- **WHEN** cancela o deniega el consentimiento
+- **THEN** vuelve a la pantalla de ingreso sin cuenta ni sesión creadas
+
+#### Scenario: Google no disponible
+- **GIVEN** el proveedor de Google no responde
+- **WHEN** el usuario intenta autenticarse
+- **THEN** se informa que el ingreso con Google no está disponible y se ofrece el ingreso local
 
 ### Requirement: HU-009 Sesiones
 El sistema SHALL cumplir: Crear, expirar y revocar sesiones; protección CSRF según mecanismo.
