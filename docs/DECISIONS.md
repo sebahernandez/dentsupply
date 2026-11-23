@@ -2,12 +2,13 @@
 - Dos búsquedas anónimas válidas, una vez; mejor esfuerzo antifraude.
 - Privacidad individual en clínicas; administradores ven miembros e invitaciones, no actividad.
 - En listas de 30 ítems con 3 ambiguos, mostrar los 30 y permitir corregir los 3; confirmación final de lista completa.
-- Ninguna alternativa es intercambiable automáticamente, en ninguna especialidad.
+- Ninguna alternativa es intercambiable automáticamente.
 - Asociados de pago con aprobación; externos indexados cuando esté permitido; neutralidad de matching.
 - Vencimiento suspende panel/integraciones; históricos no vigentes; indexación pública separada permitida.
 - Dos estrategias de comparación simultáneas.
 - Precio desconocido: mostrar “Precio por consultar”, incluir en RFQ, excluir de subtotal numérico y advertir total incompleto.
 - Analítica de proveedores solo agregada y con umbral mínimo de privacidad.
+- (23-11-2026) Producto renombrado a DentSupply y dedicado solo al área odontológica; mismas funciones que la v1. Reemplaza el alcance multi-especialidad de MedSupply AI.
 # Abiertas
 - Precio y pasarela de suscripciones, gracia y reactivación.
 - Identidad/sesiones, límites de carga, modelo IA, presupuesto y retención.

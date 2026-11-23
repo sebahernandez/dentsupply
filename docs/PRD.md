@@ -1,6 +1,6 @@
-# PRD MedSupply AI — v1.0 (13-11-2026)
+# PRD DentSupply — v1.1 (23-11-2026)
 ## Producto
-Plataforma B2B de comparación y preparación de solicitudes de cotización de insumos médicos en Chile. Piloto odontología; extensible a todas las especialidades. No es ecommerce: no hay checkout, pagos de insumos, órdenes, facturación ni despacho.
+Plataforma B2B de comparación y preparación de solicitudes de cotización de insumos odontológicos en Chile. Dedicada exclusivamente al área odontológica. No es ecommerce: no hay checkout, pagos de insumos, órdenes, facturación ni despacho.
 ## Usuarios
 Visitantes (dos búsquedas válidas una única vez), profesionales, clínicas, proveedores asociados pagados, proveedores externos indexados, administradores.
 ## Flujos

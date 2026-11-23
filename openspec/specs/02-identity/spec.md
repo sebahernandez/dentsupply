@@ -2,7 +2,7 @@
 Cobertura: 9 historias
 
 ## HU-007 — Registro local
-**Requisito:** Registrar nombre, email, especialidad y contraseña segura con verificación de correo.
+**Requisito:** Registrar nombre, email, especialidad odontológica y contraseña segura con verificación de correo.
 
 **Escenarios de aceptación:**
 - **DADO** un actor autorizado y datos válidos, **CUANDO** realiza «registro local», **ENTONCES** el sistema cumple el requisito y persiste un resultado trazable.
@@ -38,7 +38,7 @@ Cobertura: 9 historias
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
 ## HU-011 — Perfil
-**Requisito:** Permitir editar nombre/especialidad; cambios de email requieren verificación.
+**Requisito:** Permitir editar nombre/especialidad odontológica; cambios de email requieren verificación.
 
 **Escenarios de aceptación:**
 - **DADO** un actor autorizado y datos válidos, **CUANDO** realiza «perfil», **ENTONCES** el sistema cumple el requisito y persiste un resultado trazable.

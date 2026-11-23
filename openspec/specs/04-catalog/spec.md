@@ -29,7 +29,7 @@ Cobertura: 6 historias
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
 ## HU-027 — Coincidencias
-**Requisito:** EXACT, POSSIBLE, ALTERNATIVE; ninguna alternativa es equivalencia clínica automática en ninguna especialidad.
+**Requisito:** EXACT, POSSIBLE, ALTERNATIVE; ninguna alternativa es equivalencia clínica automática.
 
 **Escenarios de aceptación:**
 - **DADO** un actor autorizado y datos válidos, **CUANDO** realiza «coincidencias», **ENTONCES** el sistema cumple el requisito y persiste un resultado trazable.
