@@ -1,0 +1,16 @@
+# Agent tooling (local)
+.atl/
+
+# OS
+.DS_Store
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Dependencies / builds
+node_modules/
+dist/
+build/
+coverage/
