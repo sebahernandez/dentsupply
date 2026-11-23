@@ -262,24 +262,44 @@ El sistema SHALL permitir al titular editar su nombre y especialidad odontológi
 - **THEN** el backend lo rechaza sin revelar si ese usuario existe
 
 ### Requirement: HU-012 Crear clínica
-El sistema SHALL cumplir: Crear organización y asignar administrador sin transferir propiedad de recursos privados.
+El sistema SHALL permitir a un profesional verificado crear una clínica, de la que queda como administrador, y SHALL NOT transferir a la clínica la propiedad de sus recursos privados.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Crear clínica
+- **GIVEN** un profesional con cuenta verificada y especialidad completa
+- **WHEN** crea una clínica con un nombre válido
+- **THEN** la clínica queda creada y el creador es su miembro con rol ADMIN
+- **AND** se registra un evento de auditoría
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «crear clínica»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: RUT de la clínica
+- **GIVEN** un profesional que crea o edita una clínica
+- **WHEN** informa un RUT
+- **THEN** se valida su dígito verificador y se rechaza si no es válido
+- **AND** el RUT puede omitirse y no se exige que sea único
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Recursos privados no se transfieren
+- **GIVEN** un profesional con búsquedas, listas, documentos y RFQ propios
+- **WHEN** crea una clínica o se une a una
+- **THEN** esos recursos siguen siendo de su propiedad y ningún miembro de la clínica puede verlos
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Asignar otro administrador
+- **GIVEN** un ADMIN de la clínica
+- **WHEN** asigna el rol ADMIN a otro miembro
+- **THEN** ese miembro pasa a ser ADMIN y se registra un evento de auditoría
+
+#### Scenario: Último administrador
+- **GIVEN** una clínica con un único ADMIN
+- **WHEN** ese ADMIN intenta quitarse el rol o salir de la clínica
+- **THEN** se rechaza hasta que asigne otro ADMIN
+
+#### Scenario: Usuario no autorizado
+- **GIVEN** un usuario sin verificar, o un miembro sin rol ADMIN
+- **WHEN** intenta crear la clínica o asignar roles, según corresponda
+- **THEN** el backend lo rechaza sin modificar nada
+
+#### Scenario: Datos inválidos
+- **GIVEN** un profesional verificado
+- **WHEN** envía un nombre vacío o de más de 120 caracteres
+- **THEN** se rechaza con un error por campo y no se crea la clínica
 
 ### Requirement: HU-013 Invitaciones
 El sistema SHALL cumplir: Invitar por correo con token caducable; aceptar no concede acceso a datos privados.
