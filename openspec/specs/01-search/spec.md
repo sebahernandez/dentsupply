@@ -106,24 +106,64 @@ El sistema SHALL conservar temporalmente la consulta que un visitante anónimo n
 - **THEN** no se ejecuta hasta que inicie sesión con una cuenta verificada
 
 ### Requirement: HU-003 Búsqueda autenticada
-El sistema SHALL cumplir: Buscar por nombre, marca, código y atributos; paginar; historial privado.
+El sistema SHALL permitir a un profesional autenticado buscar productos del catálogo por nombre, marca, código y atributos, con resultados paginados, y SHALL guardar cada búsqueda en su historial privado.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Búsqueda por texto
+- **GIVEN** un profesional autenticado
+- **WHEN** busca un texto que aparece en el nombre, la marca o los atributos de un producto
+- **THEN** obtiene esos productos ordenados por relevancia
+- **AND** la búsqueda no distingue mayúsculas, tildes ni errores de tipeo leves
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «búsqueda autenticada»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Búsqueda por código
+- **GIVEN** un producto con código de fabricante, SKU o código de barras conocido
+- **WHEN** el profesional busca ese código exacto
+- **THEN** ese producto aparece primero
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Filtros
+- **GIVEN** una búsqueda con resultados
+- **WHEN** el profesional filtra por marca o por un atributo disponible
+- **THEN** solo ve los resultados que cumplen todos los filtros aplicados
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Paginación
+- **GIVEN** una búsqueda con más de 20 resultados
+- **WHEN** el profesional navega las páginas
+- **THEN** recibe 20 resultados por página, sin repetidos ni omitidos entre páginas, y el total de resultados
+
+#### Scenario: Ranking neutral
+- **GIVEN** productos ofrecidos por proveedores asociados de pago y por proveedores externos
+- **WHEN** el profesional busca
+- **THEN** el orden depende solo de la relevancia, nunca de si el proveedor paga
+
+#### Scenario: Sin resultados
+- **GIVEN** una búsqueda que no coincide con ningún producto
+- **WHEN** se ejecuta
+- **THEN** se informa que no hay resultados, sin sugerir productos inventados
+
+#### Scenario: Consulta inválida
+- **GIVEN** un profesional autenticado
+- **WHEN** envía una consulta de menos de 2 caracteres útiles o de más de 200
+- **THEN** se rechaza con un error de validación y no se guarda en el historial
+
+#### Scenario: Historial privado
+- **GIVEN** un profesional que ejecutó búsquedas
+- **WHEN** abre su historial
+- **THEN** ve sus búsquedas con texto, filtros, fecha y cantidad de resultados, de la más reciente a la más antigua
+- **AND** ningún otro usuario, ni el ADMIN de su clínica, puede verlas
+
+#### Scenario: Paginar no duplica el historial
+- **GIVEN** una búsqueda ya ejecutada
+- **WHEN** el profesional pide otras páginas de esa misma búsqueda
+- **THEN** no se crean entradas nuevas en el historial
+
+#### Scenario: Repetir desde el historial
+- **GIVEN** una entrada del historial
+- **WHEN** el profesional la vuelve a ejecutar
+- **THEN** se ejecuta con los datos actuales del catálogo y se registra como una búsqueda nueva
+
+#### Scenario: Borrar historial
+- **GIVEN** un profesional con historial
+- **WHEN** borra una entrada o todo su historial
+- **THEN** esas entradas dejan de existir y no se pueden recuperar
 
 ### Requirement: HU-004 Clasificación visible
 El sistema SHALL cumplir: Mostrar EXACT, POSSIBLE y ALTERNATIVE con evidencia, diferencias y vigencia.
