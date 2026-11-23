@@ -1,0 +1,13 @@
+# Plan de tareas
+- [ ] 01. Validar formato OpenSpec con CLI y decisiones bloqueantes
+- [ ] 02. Inicializar pnpm/Turborepo, Next.js, NestJS, workers y Docker Compose
+- [ ] 03. Configurar CI, linters, tests, Prisma y observabilidad
+- [ ] 04. Implementar identidad, organizaciones, sesiones y permisos (HU-007–015)
+- [ ] 05. Implementar búsqueda, límite anónimo atómico e historial (HU-001–006)
+- [ ] 06. Implementar catálogo canónico y revisión de matches (HU-024–029)
+- [ ] 07. Implementar proveedores, Shopify/WooCommerce y fuentes públicas permitidas (HU-030–042)
+- [ ] 08. Implementar carga privada, extracción, edición y confirmación (HU-016–023)
+- [ ] 09. Implementar comparación dual y RFQ editable (HU-043–050)
+- [ ] 10. Implementar paneles, roles, suscripciones y agregación privada (HU-051–060)
+- [ ] 11. Completar pruebas E2E de aislamiento, SSRF, concurrencia, fallos y frescura
+- [ ] 12. Ejecutar piloto odontológico y validar resultados

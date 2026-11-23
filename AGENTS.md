@@ -1,0 +1,2 @@
+# Claude Code — reglas de trabajo
+Lee PRD, arquitectura, decisiones y spec de cada módulo. Implementa en fases, con pruebas antes de cerrar tareas. No inventes decisiones abiertas. Privacidad de recursos por usuario y aislamiento por empresa son invariantes. No ecommerce, equivalencia clínica automática, scraping prohibido ni envíos RFQ automáticos. No inventes precios, stock, despacho o estado de envío. Toda API externa usa permisos mínimos y secretos cifrados. Reporta comandos de test ejecutados y resultados reales; no declares terminado código no ejecutado.
