@@ -166,24 +166,48 @@ El sistema SHALL permitir a un profesional autenticado buscar productos del cat�
 - **THEN** esas entradas dejan de existir y no se pueden recuperar
 
 ### Requirement: HU-004 Clasificación visible
-El sistema SHALL cumplir: Mostrar EXACT, POSSIBLE y ALTERNATIVE con evidencia, diferencias y vigencia.
+El sistema SHALL mostrar en cada resultado su nivel de coincidencia (EXACT, POSSIBLE o ALTERNATIVE) junto con la evidencia, las diferencias y la vigencia de la información, según las reglas de clasificación de HU-027 y de frescura de HU-034 y HU-035.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Nivel siempre visible
+- **GIVEN** una búsqueda con resultados
+- **WHEN** se muestran
+- **THEN** cada oferta indica su nivel con una etiqueta y una explicación breve en lenguaje simple
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «clasificación visible»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Evidencia de la coincidencia
+- **GIVEN** una oferta clasificada
+- **WHEN** el profesional consulta su detalle
+- **THEN** ve en qué se basa la clasificación, por ejemplo un código coincidente o los atributos comparados
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Diferencias en POSSIBLE
+- **GIVEN** una oferta POSSIBLE
+- **WHEN** se muestra
+- **THEN** se destacan los atributos que difieren o que no se pudieron confirmar respecto del producto buscado
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: ALTERNATIVE separada y advertida
+- **GIVEN** resultados que incluyen ofertas ALTERNATIVE
+- **WHEN** se muestran
+- **THEN** aparecen separadas de las EXACT y POSSIBLE, con la advertencia de que no son un equivalente clínico y que el profesional debe evaluarlas
+
+#### Scenario: Nada preseleccionado salvo EXACT
+- **GIVEN** resultados con ofertas POSSIBLE o ALTERNATIVE
+- **WHEN** el profesional agrega productos a una lista o comparación
+- **THEN** las POSSIBLE y ALTERNATIVE nunca vienen seleccionadas por defecto y requieren su aprobación explícita según HU-046
+
+#### Scenario: Vigencia y fuente visibles
+- **GIVEN** una oferta con precio o stock
+- **WHEN** se muestra
+- **THEN** indica la fuente y la fecha de la última verificación
+- **AND** si la información está desactualizada según HU-034 y HU-035, se marca como tal
+
+#### Scenario: Precio desconocido
+- **GIVEN** una oferta sin precio conocido
+- **WHEN** se muestra
+- **THEN** aparece «Precio por consultar» y nunca un precio estimado o inventado
+
+#### Scenario: Stock desconocido
+- **GIVEN** una oferta sin stock informado
+- **WHEN** se muestra
+- **THEN** se indica que el stock es desconocido, sin asumir disponibilidad
 
 ### Requirement: HU-005 Contacto comercial
 El sistema SHALL cumplir: Mostrar canales disponibles y abrir enlaces solo por acción del usuario; no afirmar envío.
