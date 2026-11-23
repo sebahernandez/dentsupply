@@ -1,0 +1,110 @@
+// User-facing email copy (Spanish: the product serves Chile). Links always
+// point to the web app origin; the token travels only in the link.
+
+export interface RenderedMail {
+  subject: string;
+  text: string;
+  html: string;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function render(
+  subject: string,
+  paragraphs: string[],
+  action?: { label: string; link: string },
+): RenderedMail {
+  const text = [
+    ...paragraphs,
+    ...(action ? [`${action.label}: ${action.link}`] : []),
+    'Equipo DentSupply',
+  ].join('\n\n');
+  const html = [
+    ...paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`),
+    ...(action
+      ? [
+          `<p><a href="${escapeHtml(action.link)}">${escapeHtml(action.label)}</a></p>`,
+        ]
+      : []),
+    '<p>Equipo DentSupply</p>',
+  ].join('\n');
+  return { subject, text, html };
+}
+
+export const mailTemplates = {
+  verifyEmail: (link: string) =>
+    render(
+      'Confirma tu correo en DentSupply',
+      [
+        'Recibimos una solicitud de registro con este correo.',
+        'Confirma tu correo con el siguiente enlace. Es de un solo uso y vence en 24 horas.',
+        'Si no fuiste tú, ignora este mensaje.',
+      ],
+      { label: 'Confirmar correo', link },
+    ),
+
+  passwordReset: (link: string) =>
+    render(
+      'Restablece tu contraseña de DentSupply',
+      [
+        'Recibimos una solicitud para restablecer tu contraseña.',
+        'Usa el siguiente enlace. Es de un solo uso y vence en 1 hora.',
+        'Si no fuiste tú, ignora este mensaje: tu contraseña no cambiará.',
+      ],
+      { label: 'Restablecer contraseña', link },
+    ),
+
+  createPassword: (link: string) =>
+    render(
+      'Crea una contraseña para tu cuenta de DentSupply',
+      [
+        'Solicitaste crear una contraseña para tu cuenta, que hoy ingresa con Google.',
+        'Usa el siguiente enlace. Es de un solo uso y vence en 1 hora.',
+        'Si no fuiste tú, ignora este mensaje.',
+      ],
+      { label: 'Crear contraseña', link },
+    ),
+
+  passwordChanged: () =>
+    render('Tu contraseña de DentSupply fue cambiada', [
+      'La contraseña de tu cuenta acaba de cambiar y se cerraron todas tus sesiones activas.',
+      'Si no fuiste tú, restablece tu contraseña de inmediato y contáctanos.',
+    ]),
+
+  googleSignInNotice: () =>
+    render('Tu cuenta de DentSupply ingresa con Google', [
+      'Alguien solicitó restablecer la contraseña de esta cuenta, pero tu cuenta no tiene contraseña: ingresa con Google.',
+      'Usa el botón "Continuar con Google" para entrar. Si quieres, puedes crear una contraseña desde tu perfil.',
+      'Si no fuiste tú, puedes ignorar este mensaje.',
+    ]),
+
+  emailChangeConfirmation: (link: string) =>
+    render(
+      'Confirma tu nuevo correo en DentSupply',
+      [
+        'Solicitaron usar este correo como email de una cuenta de DentSupply.',
+        'Confírmalo con el siguiente enlace. Es de un solo uso y vence en 24 horas.',
+        'Si no fuiste tú, ignora este mensaje.',
+      ],
+      { label: 'Confirmar nuevo correo', link },
+    ),
+
+  emailChangeRequestedNotice: (newEmail: string) =>
+    render('Solicitud de cambio de correo en DentSupply', [
+      `Se solicitó cambiar el correo de tu cuenta a ${newEmail}.`,
+      'Tu correo actual seguirá vigente hasta que se confirme el nuevo.',
+      'Si no fuiste tú, cambia tu contraseña de inmediato.',
+    ]),
+
+  emailChangedNotice: (newEmail: string) =>
+    render('El correo de tu cuenta DentSupply fue cambiado', [
+      `El correo de tu cuenta ahora es ${newEmail}.`,
+      'Si no fuiste tú, contáctanos de inmediato.',
+    ]),
+};

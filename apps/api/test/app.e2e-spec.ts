@@ -13,7 +13,8 @@ describe('Health (e2e)', () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
+    // Same body-parser setup as main.ts (owned by @thallesp/nestjs-better-auth).
+    app = moduleFixture.createNestApplication({ bodyParser: false });
     await app.init();
   });
 

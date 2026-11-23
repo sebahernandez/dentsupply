@@ -9,6 +9,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { PinoLogger } from 'nestjs-pino';
 import type { PrismaClient } from '@dentsupply/db';
 import { PRISMA } from './database.module.js';
@@ -21,6 +22,7 @@ export interface ReadinessBody {
 }
 
 @ApiTags('health')
+@AllowAnonymous()
 @Controller('health')
 export class HealthController {
   constructor(

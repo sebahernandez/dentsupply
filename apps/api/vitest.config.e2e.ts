@@ -6,12 +6,23 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // Suites share one Postgres database and truncate it between tests.
+    fileParallelism: false,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     env: {
       // Default to the docker-compose Postgres; CI/shell values win.
       DATABASE_URL:
         process.env.DATABASE_URL ??
         'postgresql://dentsupply:dentsupply@localhost:5432/dentsupply',
       LOG_LEVEL: process.env.LOG_LEVEL ?? 'silent',
+      // Identity configuration for tests (fake mailer, no Google by default).
+      BETTER_AUTH_SECRET: 'e2e-test-secret-do-not-use-anywhere-else-0000',
+      BETTER_AUTH_URL: 'http://localhost:3001',
+      WEB_ORIGIN: 'http://localhost:3000',
+      MAIL_FROM: 'DentSupply <no-reply@dentsupply.test>',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
     },
   },
 });

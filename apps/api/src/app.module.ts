@@ -5,6 +5,8 @@ import { LoggerModule } from 'nestjs-pino';
 import { createLoggerOptions } from '@dentsupply/logger';
 import { DatabaseModule } from './database.module.js';
 import { HealthController } from './health.controller.js';
+import { serializeRequest } from './request-log.js';
+import { IdentityModule } from './identity/identity.module.js';
 
 const REQUEST_ID_HEADER = 'x-request-id';
 
@@ -13,6 +15,7 @@ const REQUEST_ID_HEADER = 'x-request-id';
     LoggerModule.forRoot({
       pinoHttp: {
         ...createLoggerOptions({ service: 'api' }),
+        serializers: { req: serializeRequest },
         // Reuse an upstream request id when present, otherwise generate one.
         genReqId: (req: IncomingMessage, res: ServerResponse) => {
           const incoming = req.headers[REQUEST_ID_HEADER];
@@ -26,6 +29,7 @@ const REQUEST_ID_HEADER = 'x-request-id';
       },
     }),
     DatabaseModule,
+    IdentityModule,
   ],
   controllers: [HealthController],
 })

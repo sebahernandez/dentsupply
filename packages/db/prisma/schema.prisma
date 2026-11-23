@@ -1,5 +1,5 @@
 // Prisma schema for DentSupply.
-// Domain models are added by the tasks that own them (identity in task 04, etc.).
+// Domain models are added by the tasks that own them.
 // The datasource URL lives in prisma.config.ts (Prisma 7).
 
 generator client {
@@ -9,4 +9,142 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Identity (task 04). The User, Session, Account and Verification models mirror
+// Better Auth's core schema (field names must match what its Prisma adapter
+// reads and writes). All ids are random UUIDs (Better Auth is configured with
+// `advanced.database.generateId = "uuid"`; the Prisma default is a fallback).
+// ---------------------------------------------------------------------------
+
+/// Dental specialty catalog. The Prisma enum key is the stable code identifier;
+/// the stored (display) value is the Spanish label.
+enum Specialty {
+  GENERAL_DENTISTRY     @map("Odontología general")
+  ORTHODONTICS          @map("Ortodoncia")
+  ENDODONTICS           @map("Endodoncia")
+  PERIODONTICS          @map("Periodoncia")
+  IMPLANTOLOGY          @map("Implantología")
+  ORAL_REHABILITATION   @map("Rehabilitación oral")
+  PEDIATRIC_DENTISTRY   @map("Odontopediatría")
+  MAXILLOFACIAL_SURGERY @map("Cirugía maxilofacial")
+  ORAL_RADIOLOGY        @map("Radiología oral")
+  OTHER                 @map("Otra")
+}
+
+model User {
+  id            String     @id @default(uuid()) @db.Uuid
+  name          String
+  /// Always stored trimmed and lowercased (the unique constraint is the
+  /// last line of defense for concurrent registrations).
+  email         String     @unique
+  emailVerified Boolean    @default(false)
+  image         String?
+  /// Null while the profile is incomplete (accounts created with Google).
+  specialty     Specialty?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+  oneTimeTokens OneTimeToken[]
+  auditEvents   AuditEvent[]
+
+  @@map("users")
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  expiresAt  DateTime
+  token      String   @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  ipAddress  String?
+  userAgent  String?
+  /// How the session was created: "password" or "google".
+  authMethod String?
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  /// Password hash for the "credential" provider only.
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+/// Better Auth verification values. Only password-reset tokens live here
+/// (hashed identifier, see `verification.storeIdentifier`).
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@index([value])
+  @@map("verifications")
+}
+
+enum OneTimeTokenPurpose {
+  EMAIL_VERIFICATION
+  EMAIL_CHANGE
+}
+
+/// Single-use, expiring tokens owned by the API (email verification and email
+/// change). Only the SHA-256 hash of the token is stored.
+model OneTimeToken {
+  id         String              @id @default(uuid()) @db.Uuid
+  userId     String              @db.Uuid
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    OneTimeTokenPurpose
+  tokenHash  String              @unique
+  /// Normalized new email for EMAIL_CHANGE tokens.
+  newEmail   String?
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime            @default(now())
+
+  @@index([userId, purpose])
+  @@map("one_time_tokens")
+}
+
+/// Append-only audit log. Never store passwords, tokens or token-bearing URLs.
+model AuditEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// Null for anonymous actors (for example a registration attempt).
+  actorUserId String?  @db.Uuid
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action      String
+  result      String
+  targetType  String?
+  targetId    String?
+  createdAt   DateTime @default(now())
+  metadata    Json     @default("{}")
+
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_events")
 }
