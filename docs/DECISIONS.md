@@ -9,7 +9,8 @@
 - Precio desconocido: mostrar “Precio por consultar”, incluir en RFQ, excluir de subtotal numérico y advertir total incompleto.
 - Analítica de proveedores solo agregada y con umbral mínimo de privacidad.
 - (23-11-2026) Producto renombrado a DentSupply y dedicado solo al área odontológica; mismas funciones que la v1. Reemplaza el alcance multi-especialidad de MedSupply AI.
-- (23-11-2026) Identidad con Supabase Auth (email/contraseña con verificación, recuperación, OIDC y sesiones). La API NestJS valida el JWT y aplica la autorización por propietario y tenant; Supabase Auth no decide permisos de negocio.
+- (23-11-2026) Base de datos PostgreSQL propia, local con Docker Compose, gestionada con Prisma.
+- (23-11-2026) Identidad con Better Auth sobre la misma base PostgreSQL (adaptador Prisma): email/contraseña con verificación, recuperación con token de un uso, OIDC, CSRF y sesiones en base de datos con revocación inmediata. Integración NestJS vía @thallesp/nestjs-better-auth. Better Auth solo autentica: roles, clínicas, invitaciones y autorización por propietario y tenant se modelan en el dominio propio de la API, sin el plugin de organizaciones. Reemplaza la elección previa de Supabase Auth.
 # Abiertas
 - Precio y pasarela de suscripciones, gracia y reactivación.
 - Límites de carga, modelo IA, presupuesto y retención.
