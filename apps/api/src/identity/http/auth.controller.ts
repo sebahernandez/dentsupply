@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Inject,
@@ -16,6 +17,7 @@ import {
   REGISTRATION_MESSAGE,
   RegistrationService,
 } from '../application/registration.service.js';
+import { IDENTITY_CONFIG, type IdentityConfig } from '../identity.config.js';
 import { AllowIncompleteProfile } from './identity-context.js';
 import {
   emailOnlySchema,
@@ -40,7 +42,15 @@ export class AuthController {
     private readonly registration: RegistrationService,
     @Inject(CredentialsService)
     private readonly credentials: CredentialsService,
+    @Inject(IDENTITY_CONFIG) private readonly config: IdentityConfig,
   ) {}
+
+  /** Which optional sign-in methods are configured (the UI hides the rest). */
+  @Get('providers')
+  @AllowAnonymous()
+  providers() {
+    return { google: this.config.google !== undefined };
+  }
 
   /** HU-007. Identical response whatever happens to the email. */
   @Post('register')

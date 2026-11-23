@@ -84,6 +84,11 @@ describe('HU-008 Google OIDC (proveedor simulado en el borde HTTP)', () => {
     return { claims, result, user, cookie: result.sessionCookie };
   }
 
+  it('GET /auth/providers reports Google as configured', async () => {
+    const res = await t.http().get('/auth/providers').expect(200);
+    expect(res.body).toEqual({ google: true });
+  });
+
   it('Primer ingreso con Google', async () => {
     const email = uniqueEmail('first');
     const claims = googleClaims(email);

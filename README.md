@@ -25,17 +25,17 @@ Workspace layout: `apps/web`, `apps/api`, `apps/worker`, and shared packages `pa
 
 Scripts (run from the repo root):
 
-| Script                              | What it does                                                                           |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| `pnpm build`                        | Builds everything; the Prisma client is generated first (Turborepo `db:generate`).     |
-| `pnpm lint` / `pnpm typecheck`      | ESLint (web), oxlint (api, worker, packages), `tsc --noEmit` everywhere.               |
-| `pnpm format` / `pnpm format:check` | Prettier (root `.prettierrc`) write / check.                                           |
-| `pnpm test`                         | Unit tests (Vitest in api, worker, logger).                                            |
-| `pnpm test:e2e`                     | API e2e (needs the compose Postgres) and the Playwright smoke test (builds web first). |
-| `pnpm db:generate` / `db:validate`  | Generate the Prisma client / validate the schema.                                      |
-| `pnpm db:migrate` / `db:deploy`     | `prisma migrate dev` / `prisma migrate deploy` (needs `DATABASE_URL`).                 |
+| Script                              | What it does                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `pnpm build`                        | Builds everything; the Prisma client is generated first (Turborepo `db:generate`).             |
+| `pnpm lint` / `pnpm typecheck`      | ESLint (web), oxlint (api, worker, packages), `tsc --noEmit` everywhere.                       |
+| `pnpm format` / `pnpm format:check` | Prettier (root `.prettierrc`) write / check.                                                   |
+| `pnpm test`                         | Unit tests (Vitest in api, worker, logger, web).                                               |
+| `pnpm test:e2e`                     | API e2e (compose Postgres) and web e2e: Playwright against the real api, Postgres and Mailpit. |
+| `pnpm db:generate` / `db:validate`  | Generate the Prisma client / validate the schema.                                              |
+| `pnpm db:migrate` / `db:deploy`     | `prisma migrate dev` / `prisma migrate deploy` (needs `DATABASE_URL`).                         |
 
-First time running web e2e: `pnpm --filter @dentsupply/web exec playwright install chromium`.
+First time running web e2e: `pnpm --filter @dentsupply/web exec playwright install chromium`. Start the infrastructure first (`docker compose up -d --wait`); see [Web e2e](#web-e2e).
 
 Health: `GET /health` is liveness (no dependencies); `GET /health/ready` checks PostgreSQL and returns `503` with `{"checks":{"database":"down"}}` when it is unreachable.
 
@@ -72,5 +72,49 @@ Endpoints (JSON, cookie session; errors carry a stable `code`):
 | Google   | `POST /auth/oauth/sign-in/social` and `GET /auth/oauth/callback/google` (Better Auth), `POST /me/google/link`, `DELETE /me/google`                      |
 
 Better Auth's own HTTP handler is mounted at `/auth/oauth` and restricted to the two Google routes above; every other Better Auth route answers 404. Accounts created with Google must set their dental specialty (`PUT /users/:userId/profile`) before any other endpoint: until then the API answers `403 PROFILE_INCOMPLETE`. A Google identity is never linked to an existing account automatically; linking is explicit and needs an active session. Rate limiting and breached-password checks are still open decisions and are not implemented.
+
+## Web (apps/web)
+
+Next.js 16 (App Router, Cache Components) with Tailwind and shadcn/ui (base-nova style). Pages are thin server components that render client **containers** (`src/features/*/*-container.tsx`: data fetching, API-error mapping, navigation) wrapping **presentational** components (forms, tables, views that only receive props). All UI copy is Spanish; every API error code maps to its message in one place (`src/lib/errors/messages.ts`), the typed API client lives in `src/lib/api/`.
+
+### Full stack locally
+
+```bash
+docker compose up -d --wait      # Postgres, Redis, Mailpit
+pnpm db:deploy                   # apply migrations (DATABASE_URL in .env)
+pnpm dev                         # web :3000 + api :3001 (+ worker)
+```
+
+Emails (verification, recovery, email change, invitations) land in Mailpit: http://127.0.0.1:8025. Google sign-in appears only when the API has `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+
+### Same-origin proxy and cookies
+
+The browser only talks to the web origin. `src/app/api/[...path]/route.ts` forwards `/api/<path>` to `<API_URL>/<path>` (`API_URL`, default `http://localhost:3001`, read at runtime by the web server) passing cookies, `Origin` and bodies untouched and returning every `Set-Cookie` as is. So the session cookie (`HttpOnly`, `SameSite=Lax`) is first-party on the web origin and the API's Origin check sees `WEB_ORIGIN` (it must equal the web origin, `http://localhost:3000` locally). No API security setting is relaxed. `src/app/auth/oauth/[...path]/route.ts` does the same for the Google callback: in production set `BETTER_AUTH_URL` to the public web origin (and the Google redirect URI to `<web origin>/auth/oauth/callback/google`); locally `BETTER_AUTH_URL=http://localhost:3001` works because cookies are shared across ports on `localhost`.
+
+`GET /auth/providers` (public, API) tells the UI whether Google is configured.
+
+### Routes
+
+| Route                          | Purpose                                                              | Stories              |
+| ------------------------------ | -------------------------------------------------------------------- | -------------------- |
+| `/`                            | Landing; signed-in users are sent on to `/clinics`                   | -                    |
+| `/sign-up`                     | Registration, generic "Revisa tu correo", resend verification        | HU-007               |
+| `/verify-email?token=`         | Email link (single use); invalid link offers a resend                | HU-007               |
+| `/sign-in`                     | Password and "Continuar con Google"; unverified account -> resend    | HU-007 HU-008 HU-009 |
+| `/auth/error`                  | Landing for Better Auth errors (`?error=`)                           | HU-008               |
+| `/complete-profile`            | Specialty for Google-created accounts (`PROFILE_INCOMPLETE`)         | HU-008               |
+| `/forgot-password`             | Generic recovery request                                             | HU-010               |
+| `/reset-password?token=`       | Reset link and "create password" link (same API route)               | HU-010 HU-011        |
+| `/profile`                     | Name, specialty, email change, password, Google link, sessions       | HU-009 HU-011        |
+| `/confirm-email-change?token=` | Email change link (single use)                                       | HU-011               |
+| `/clinics`, `/clinics/new`     | My clinics, create clinic                                            | HU-012 HU-014        |
+| `/clinics/[clinicId]`          | Members (any member); roles, removal, invitations (ADMIN); leave     | HU-013 HU-014 HU-015 |
+| `/accept-invitation?token=`    | Invitation landing: sign in or sign up and come back, accept, reject | HU-013 HU-014        |
+
+The auth gate (`RequireSession`) only decides where to navigate (to `/sign-in?next=...` or `/complete-profile`); the API authorizes every call. `next` is accepted only as a same-origin path.
+
+### Web e2e
+
+`pnpm test:e2e` (or `pnpm --filter @dentsupply/web test:e2e`) starts the built API on :3101 (`NODE_ENV=test`, test-only `BETTER_AUTH_SECRET`, SMTP to Mailpit, Google disabled) and the built web on :3100 through Playwright's `webServer`, and reads emails through Mailpit's HTTP API (`MAILPIT_URL`, default `http://localhost:8025`). It uses its own database `dentsupply_web_e2e` on the compose Postgres (`E2E_DATABASE_URL` to override; created and migrated automatically) because the API e2e suite truncates `dentsupply`. Every test uses unique emails. Not covered end to end: the real Google redirect (no Google in e2e); the unit tests and DB-seeded states cover its UI.
 
 Stop infrastructure with `docker compose down` (data is kept in the `postgres_data` volume).

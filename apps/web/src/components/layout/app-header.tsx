@@ -1,0 +1,68 @@
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+export interface AppHeaderProps {
+  userName: string;
+  currentPath: string;
+  signingOut: boolean;
+  onSignOut: () => void;
+  /** Hide the section links (onboarding only offers sign out). */
+  minimal?: boolean;
+}
+
+const LINKS = [
+  { href: '/clinics', label: 'Clínicas' },
+  { href: '/profile', label: 'Perfil' },
+] as const;
+
+export function AppHeader({
+  userName,
+  currentPath,
+  signingOut,
+  onSignOut,
+  minimal = false,
+}: AppHeaderProps) {
+  return (
+    <header className="border-b">
+      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+        <Link href="/" className="font-heading text-base font-semibold">
+          DentSupply
+        </Link>
+        {minimal ? null : (
+          <nav aria-label="Principal" className="flex gap-1">
+            {LINKS.map((link) => {
+              const active = currentPath.startsWith(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground',
+                    active && 'bg-muted text-foreground',
+                  )}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+        <div className="ml-auto flex items-center gap-3 text-sm">
+          <span className="text-muted-foreground" data-testid="header-user">
+            {userName}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onSignOut}
+            disabled={signingOut}
+          >
+            {signingOut ? 'Saliendo…' : 'Cerrar sesión'}
+          </Button>
+        </div>
+      </div>
+    </header>
+  );
+}

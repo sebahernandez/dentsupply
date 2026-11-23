@@ -26,7 +26,24 @@
     "test:e2e": {
       "dependsOn": ["^build", "db:generate", "build"],
       "cache": false,
-      "passThroughEnv": ["DATABASE_URL", "REDIS_URL", "CI"]
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "CI",
+        "E2E_DATABASE_URL",
+        "MAILPIT_URL"
+      ]
+    },
+    "@dentsupply/web#test:e2e": {
+      "dependsOn": ["^build", "db:generate", "build", "@dentsupply/api#build"],
+      "cache": false,
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "CI",
+        "E2E_DATABASE_URL",
+        "MAILPIT_URL"
+      ]
     }
   }
 }

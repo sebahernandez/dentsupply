@@ -1,23 +1,69 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 3100;
+// The suite runs against the REAL stack: the built NestJS API, the built web
+// app (which proxies /api/* to the API), the docker-compose Postgres and
+// Mailpit (SMTP sink with an HTTP API used to read emails). Start the
+// infrastructure first with `docker compose up -d --wait`.
+const webPort = 3100;
+const apiPort = 3101;
+const webOrigin = `http://localhost:${webPort}`;
+const apiOrigin = `http://localhost:${apiPort}`;
+
+// A dedicated database: the API e2e suite truncates the shared `dentsupply`
+// one, and Turborepo may run both suites at the same time.
+const databaseUrl =
+  process.env.E2E_DATABASE_URL ??
+  'postgresql://dentsupply:dentsupply@localhost:5432/dentsupply_web_e2e';
 
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 2 : undefined,
   reporter: process.env.CI ? 'github' : 'list',
+  timeout: 45_000,
+  expect: { timeout: 10_000 },
   use: {
-    baseURL: `http://localhost:${port}`,
+    baseURL: webOrigin,
     trace: 'on-first-retry',
+    locale: 'es-CL',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  // Serves the production build; `pnpm build` runs first (turbo test:e2e).
-  webServer: {
-    command: `pnpm exec next start --port ${port}`,
-    url: `http://localhost:${port}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      // Applies migrations to the e2e database (creating it if needed), then
+      // serves the production API build.
+      command: 'pnpm --filter @dentsupply/db db:deploy && node dist/main.js',
+      cwd: '../api',
+      url: `${apiOrigin}/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        NODE_ENV: 'test',
+        PORT: String(apiPort),
+        DATABASE_URL: databaseUrl,
+        LOG_LEVEL: 'warn',
+        // Test-only value: never reuse it anywhere else.
+        BETTER_AUTH_SECRET:
+          'playwright-e2e-secret-do-not-use-elsewhere-0123456789',
+        BETTER_AUTH_URL: apiOrigin,
+        WEB_ORIGIN: webOrigin,
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: '1025',
+        MAIL_FROM: 'DentSupply <no-reply@dentsupply.test>',
+        // Google is intentionally not configured in this suite.
+        GOOGLE_CLIENT_ID: '',
+        GOOGLE_CLIENT_SECRET: '',
+      },
+    },
+    {
+      // Serves the production web build; `pnpm build` runs first (turbo).
+      command: `pnpm exec next start --port ${webPort}`,
+      url: webOrigin,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: { API_URL: apiOrigin },
+    },
+  ],
 });

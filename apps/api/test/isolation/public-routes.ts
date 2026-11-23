@@ -11,6 +11,7 @@ export const PUBLIC_ROUTES: Record<string, string> = {
   'GET /health': 'public: liveness probe, no data',
   'GET /health/ready': 'public: readiness probe, no tenant data',
   'GET /specialties': 'public: static specialty catalog',
+  'GET /auth/providers': 'public: reports whether Google sign-in is configured',
   'POST /auth/register':
     'public: creates an account; identical response always',
   'POST /auth/verify-email':

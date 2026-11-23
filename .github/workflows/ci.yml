@@ -44,6 +44,14 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # SMTP sink for the web e2e suite (SMTP 1025, REST API and UI 8025). The
+      # image has no shell, so readiness is awaited in a step instead of a
+      # container health check.
+      mailpit:
+        image: axllent/mailpit:v1.29
+        ports:
+          - 1025:1025
+          - 8025:8025
     steps:
       - uses: actions/checkout@v4
 
@@ -82,6 +90,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Wait for Mailpit
+        run: curl --fail --silent --retry 30 --retry-delay 1 --retry-connrefused http://localhost:8025/readyz
+
       - name: Install Playwright browser
         run: pnpm --filter @dentsupply/web exec playwright install --with-deps chromium
 
@@ -93,5 +104,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: apps/web/playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
           if-no-files-found: ignore

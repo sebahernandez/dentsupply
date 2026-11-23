@@ -28,6 +28,11 @@ describe('HU-007 Registro local', () => {
     t.mailer.failing = false;
   });
 
+  it('GET /auth/providers reports Google as not configured', async () => {
+    const res = await t.http().get('/auth/providers').expect(200);
+    expect(res.body).toEqual({ google: false });
+  });
+
   it('Registro válido', async () => {
     const body = registrationBody({ email: `  Camila.Rojas@Example.TEST ` });
 
