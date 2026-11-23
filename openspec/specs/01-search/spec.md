@@ -210,24 +210,47 @@ El sistema SHALL mostrar en cada resultado su nivel de coincidencia (EXACT, POSS
 - **THEN** se indica que el stock es desconocido, sin asumir disponibilidad
 
 ### Requirement: HU-005 Contacto comercial
-El sistema SHALL cumplir: Mostrar canales disponibles y abrir enlaces solo por acción del usuario; no afirmar envío.
+El sistema SHALL mostrar los canales de contacto que el proveedor tenga registrados para una oferta, SHALL abrirlos solo por acción explícita del usuario y SHALL NOT afirmar que un mensaje fue enviado o recibido.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Canales disponibles
+- **GIVEN** una oferta de un proveedor con canales registrados
+- **WHEN** el usuario abre el detalle de la oferta
+- **THEN** ve solo los canales que existen para ese proveedor: WhatsApp, correo, teléfono o la página del producto
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «contacto comercial»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Proveedor sin canales
+- **GIVEN** un proveedor sin canales registrados
+- **WHEN** se muestra su oferta
+- **THEN** se indica que no tiene canal de contacto registrado, sin inventar uno
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Apertura solo por acción del usuario
+- **GIVEN** una oferta con canales
+- **WHEN** el usuario no hace clic en ningún canal
+- **THEN** no se abre ningún enlace ni se contacta al proveedor
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Mensaje prellenado editable
+- **GIVEN** un usuario que elige WhatsApp o correo
+- **WHEN** se abre la aplicación correspondiente
+- **THEN** el mensaje viene prellenado con el nombre del producto y su código, sin datos personales del usuario, y él puede editarlo antes de enviarlo
+
+#### Scenario: No afirmar envío
+- **GIVEN** un usuario que abrió un canal de contacto
+- **WHEN** vuelve a la plataforma
+- **THEN** se indica que se abrió el canal, nunca que el mensaje fue enviado o recibido
+
+#### Scenario: Enlaces seguros
+- **GIVEN** un canal registrado con un enlace que no es https, mailto, tel ni WhatsApp
+- **WHEN** se muestra la oferta
+- **THEN** ese canal no se muestra, y los enlaces externos se abren sin exponer la página de origen
+
+#### Scenario: Visitante anónimo
+- **GIVEN** un visitante anónimo que obtuvo resultados con su cupo
+- **WHEN** abre el detalle de una oferta
+- **THEN** ve los mismos canales de contacto que un usuario autenticado
+
+#### Scenario: Sin registro de clics por usuario
+- **GIVEN** cualquier usuario que abre un canal de contacto
+- **WHEN** el sistema procesa la acción
+- **THEN** no se guarda qué usuario contactó a qué proveedor
 
 ### Requirement: HU-006 Errores y trazabilidad
 El sistema SHALL cumplir: Mostrar cobertura parcial y fallas sin inventar precios, stock o resultados.
