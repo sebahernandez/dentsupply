@@ -115,24 +115,48 @@ El sistema SHALL permitir autenticarse con Google mediante OIDC validado y SHALL
 - **THEN** se informa que el ingreso con Google no está disponible y se ofrece el ingreso local
 
 ### Requirement: HU-009 Sesiones
-El sistema SHALL cumplir: Crear, expirar y revocar sesiones; protección CSRF según mecanismo.
+El sistema SHALL crear, expirar y revocar sesiones almacenadas en base de datos, y SHALL proteger contra CSRF las operaciones que cambian estado.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Inicio de sesión
+- **GIVEN** una cuenta verificada
+- **WHEN** el usuario se autentica correctamente
+- **THEN** se crea una sesión y se entrega en una cookie HttpOnly, Secure y SameSite=Lax
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «sesiones»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Expiración por inactividad
+- **GIVEN** una sesión sin actividad durante más de 7 días
+- **WHEN** el usuario intenta usarla
+- **THEN** la sesión se rechaza y debe autenticarse de nuevo
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Renovación por uso
+- **GIVEN** una sesión activa usada después de 24 horas desde su última renovación
+- **WHEN** el usuario realiza una solicitud
+- **THEN** la expiración se extiende 7 días desde ese momento
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Duración máxima absoluta
+- **GIVEN** una sesión creada hace más de 30 días, aunque haya tenido uso continuo
+- **WHEN** el usuario intenta usarla
+- **THEN** la sesión se rechaza y debe autenticarse de nuevo
+
+#### Scenario: Cerrar sesión
+- **GIVEN** una sesión activa
+- **WHEN** el usuario cierra sesión
+- **THEN** la sesión se elimina y la cookie queda invalidada de inmediato
+
+#### Scenario: Ver y revocar sesiones propias
+- **GIVEN** un usuario con sesiones en varios dispositivos
+- **WHEN** lista sus sesiones y revoca una o todas las demás
+- **THEN** las sesiones revocadas dejan de ser válidas en la siguiente solicitud
+- **AND** no puede ver ni revocar sesiones de otros usuarios
+
+#### Scenario: Solicitud con origen no confiable
+- **GIVEN** una solicitud que cambia estado con un Origin no permitido
+- **WHEN** llega a la API
+- **THEN** se rechaza sin ejecutar la operación
+
+#### Scenario: Sesión inválida o manipulada
+- **GIVEN** una cookie de sesión inexistente, revocada o con firma alterada
+- **WHEN** se usa en una solicitud
+- **THEN** se trata como no autenticada y no se revela el motivo
 
 ### Requirement: HU-010 Recuperación
 El sistema SHALL cumplir: Restablecer contraseña mediante token de un uso, caducidad y respuesta no enumerativa.
