@@ -19,6 +19,7 @@
 - (23-11-2026) HU-012: roles de clínica ADMIN y MEMBER (distintos de OWNER/MANAGER/VIEWER de proveedores). Cualquier profesional verificado con especialidad completa puede crear una clínica y queda como ADMIN; puede haber varios ADMIN y siempre al menos uno. Nombre obligatorio de 1 a 120 caracteres; RUT opcional, con validación de dígito verificador y sin exigir unicidad (sucursales).
 - (23-11-2026) HU-013: solo un ADMIN invita, eligiendo rol MEMBER o ADMIN; enlace de un solo uso con vigencia de 7 días, ligado al email invitado (solo lo acepta una cuenta verificada con ese email); la respuesta al invitar no revela si existe cuenta; revocar o reenviar invalida el enlace anterior.
 - (23-11-2026) HU-014: sin límite de clínicas por profesional; roles independientes por clínica; cualquier ADMIN puede quitar a otro miembro (incluido otro ADMIN) si queda al menos un ADMIN; la revocación aplica desde la siguiente solicitud porque los permisos se evalúan por request y no se guardan en la sesión; volver requiere una nueva invitación.
+- (23-11-2026) HU-015: un recurso ajeno responde 404, idéntico a uno inexistente; el panel de clínica muestra de cada miembro solo nombre, email, especialidad, rol y fecha de ingreso; los recursos privados usan UUID aleatorios; la suite de aislamiento es obligatoria para cada endpoint de recursos privados.
 # Abiertas
 - Precio y pasarela de suscripciones, gracia y reactivación.
 - Límites de carga, modelo IA, presupuesto y retención.
@@ -26,3 +27,4 @@
 - Umbrales de matching y privacidad estadística; impuestos, divisas y despacho.
 - Infraestructura final, respaldos, regulación y revisión legal.
 - Valor de la clínica en v1: con las reglas actuales la membresía solo da acceso al panel de miembros e invitaciones. Definir si habrá recursos compartidos a nivel de clínica (por ejemplo listas o RFQ).
+- Acceso del staff de DentSupply (administradores de plataforma) a datos privados, por ejemplo para soporte; se define con la spec 07.

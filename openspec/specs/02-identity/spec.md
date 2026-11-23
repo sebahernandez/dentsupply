@@ -388,21 +388,40 @@ El sistema SHALL permitir que un profesional pertenezca a varias clínicas a la 
 - **THEN** el backend lo rechaza sin modificar nada
 
 ### Requirement: HU-015 Privacidad
-El sistema SHALL cumplir: Búsquedas, documentos, listas y RFQ son privados incluso ante administradores de clínicas; panel de clínica solo miembros e invitaciones, sin métricas de actividad.
+El sistema SHALL tratar las búsquedas, documentos, listas y RFQ como privados de su titular, incluso frente a administradores de clínicas, y el panel de clínica SHALL mostrar solo miembros e invitaciones, sin métricas de actividad.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Titular accede a sus recursos
+- **GIVEN** un profesional con recursos propios
+- **WHEN** los lista o abre
+- **THEN** obtiene solo los recursos de los que es titular
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «privacidad»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Acceso a un recurso ajeno
+- **GIVEN** un recurso de otro profesional, aunque ambos sean de la misma clínica y quien consulta sea ADMIN
+- **WHEN** alguien lo solicita por su identificador
+- **THEN** la respuesta es 404, idéntica a la de un recurso inexistente
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Listados filtrados por titular
+- **GIVEN** varios profesionales con recursos en la misma clínica
+- **WHEN** cualquiera de ellos lista búsquedas, documentos, listas o RFQ
+- **THEN** el resultado incluye solo sus propios recursos, sin importar sus filtros o parámetros
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Contenido del panel de clínica
+- **GIVEN** un ADMIN de la clínica
+- **WHEN** abre el panel de la clínica
+- **THEN** ve de cada miembro solo su nombre, email, especialidad, rol y fecha de ingreso, más las invitaciones pendientes
+- **AND** no ve último acceso, cantidad de búsquedas ni ninguna otra métrica de actividad
+
+#### Scenario: Identificadores no adivinables
+- **GIVEN** cualquier recurso privado
+- **WHEN** se expone su identificador
+- **THEN** es un UUID aleatorio, no un número secuencial
+
+#### Scenario: Logs y auditoría sin contenido privado
+- **GIVEN** cualquier operación sobre un recurso privado
+- **WHEN** se registra en logs o auditoría
+- **THEN** se registran identificadores y acción, pero no el contenido del recurso
+
+#### Scenario: Prueba de aislamiento
+- **GIVEN** dos profesionales A y B de la misma clínica, con B como ADMIN
+- **WHEN** se ejecuta la suite de aislamiento contra cada endpoint de recursos privados
+- **THEN** ningún endpoint devuelve a B datos de A
