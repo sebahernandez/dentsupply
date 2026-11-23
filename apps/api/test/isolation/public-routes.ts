@@ -1,0 +1,28 @@
+/**
+ * Routes that are deliberately NOT part of the isolation harness, each with
+ * the reason it cannot expose another user's or another tenant's data.
+ *
+ * Adding a controller route without registering it in `endpoints.ts` or
+ * listing it here fails `route-coverage.e2e-spec.ts`. Prefer registering the
+ * route in the harness; list it here only when it is truly public or acts on
+ * nothing but a single-use credential carried in the request itself.
+ */
+export const PUBLIC_ROUTES: Record<string, string> = {
+  'GET /health': 'public: liveness probe, no data',
+  'GET /health/ready': 'public: readiness probe, no tenant data',
+  'GET /specialties': 'public: static specialty catalog',
+  'POST /auth/register':
+    'public: creates an account; identical response always',
+  'POST /auth/verify-email':
+    'credential-bound: the single-use token is the key',
+  'POST /auth/resend-verification': 'public: identical response always',
+  'POST /auth/login': 'public: authenticates the caller only',
+  'POST /auth/logout': "self-only: ends the caller's own session",
+  'POST /auth/forgot-password': 'public: identical response always',
+  'POST /auth/reset-password':
+    'credential-bound: the single-use token is the key',
+  'POST /email-change/confirm':
+    'credential-bound: the single-use token is the key',
+  'POST /invitations/lookup':
+    'credential-bound: reveals only validity, clinic name and role of the link holder',
+};

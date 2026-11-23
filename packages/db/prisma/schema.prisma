@@ -46,10 +46,12 @@ model User {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  sessions      Session[]
-  accounts      Account[]
-  oneTimeTokens OneTimeToken[]
-  auditEvents   AuditEvent[]
+  sessions              Session[]
+  accounts              Account[]
+  oneTimeTokens         OneTimeToken[]
+  auditEvents           AuditEvent[]
+  clinicMemberships     ClinicMembership[]
+  sentClinicInvitations ClinicInvitation[]
 
   @@map("users")
 }
@@ -147,4 +149,75 @@ model AuditEvent {
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
   @@map("audit_events")
+}
+
+// ---------------------------------------------------------------------------
+// Clinics (task 05: HU-012..HU-015). Authorization lives in the API domain,
+// not in Better Auth. Roles are evaluated per clinic on every request.
+// ---------------------------------------------------------------------------
+
+/// Clinic roles. Distinct from the supplier roles OWNER/MANAGER/VIEWER.
+enum ClinicRole {
+  ADMIN
+  MEMBER
+}
+
+enum ClinicInvitationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  REVOKED
+}
+
+model Clinic {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  /// Normalized Chilean RUT ("12345678-5"); optional and NOT unique (branches).
+  rut       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships ClinicMembership[]
+  invitations ClinicInvitation[]
+
+  @@map("clinics")
+}
+
+model ClinicMembership {
+  id       String     @id @default(uuid()) @db.Uuid
+  clinicId String     @db.Uuid
+  clinic   Clinic     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  userId   String     @db.Uuid
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     ClinicRole
+  joinedAt DateTime   @default(now())
+
+  /// A user can never hold two memberships in the same clinic, even under
+  /// concurrent invitation acceptance.
+  @@unique([clinicId, userId])
+  @@index([userId])
+  @@map("clinic_memberships")
+}
+
+/// Invitation bound to a normalized email. Only the SHA-256 hash of the link
+/// token is stored; resending replaces the hash, which kills the old link.
+model ClinicInvitation {
+  id          String                 @id @default(uuid()) @db.Uuid
+  clinicId    String                 @db.Uuid
+  clinic      Clinic                 @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  /// Trimmed, lowercased.
+  email       String
+  role        ClinicRole
+  tokenHash   String                 @unique
+  status      ClinicInvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  invitedById String?                @db.Uuid
+  invitedBy   User?                  @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime               @default(now())
+  /// Set when the invitation leaves PENDING.
+  resolvedAt  DateTime?
+
+  @@index([clinicId, status])
+  @@index([email])
+  @@map("clinic_invitations")
 }

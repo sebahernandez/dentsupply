@@ -5,6 +5,8 @@ import type { App } from 'supertest/types.js';
 import { Specialty, type PrismaClient } from '@dentsupply/db';
 import { AppModule } from '../../src/app.module.js';
 import { PRISMA } from '../../src/database.module.js';
+import { CLOCK } from '../../src/clinics/application/ports/clock.port.js';
+import { FakeClock } from './clock.js';
 import { MAILER } from '../../src/identity/application/ports/mailer.port.js';
 import {
   IDENTITY_CONFIG,
@@ -23,6 +25,8 @@ export interface TestApp {
   app: INestApplication<App>;
   prisma: PrismaClient;
   mailer: InMemoryMailer;
+  /** Controls the time seen by clinics/invitations (7-day expiry). */
+  clock: FakeClock;
   config: IdentityConfig;
   /** supertest agent-less request against the app. */
   http: () => ReturnType<typeof request>;
@@ -33,10 +37,13 @@ export async function createTestApp(
   configOverride: Partial<IdentityConfig> = {},
 ): Promise<TestApp> {
   const mailer = new InMemoryMailer();
+  const clock = new FakeClock();
   const config = { ...loadIdentityConfig(), ...configOverride };
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MAILER)
     .useValue(mailer)
+    .overrideProvider(CLOCK)
+    .useValue(clock)
     .overrideProvider(IDENTITY_CONFIG)
     .useValue(config)
     .compile();
@@ -50,6 +57,7 @@ export async function createTestApp(
     app,
     prisma,
     mailer,
+    clock,
     config,
     http: () => request(app.getHttpServer()),
     close: () => app.close(),
@@ -58,7 +66,7 @@ export async function createTestApp(
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events CASCADE',
+    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events, clinics, clinic_memberships, clinic_invitations CASCADE',
   );
 }
 

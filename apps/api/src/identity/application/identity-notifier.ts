@@ -140,4 +140,24 @@ export class IdentityNotifier {
       mailTemplates.emailChangedNotice(newEmail),
     );
   }
+
+  /** Clinic invitation link (HU-013). The same mail whether or not an account exists. */
+  sendClinicInvitation(input: {
+    actorUserId: string;
+    to: string;
+    clinicName: string;
+    role: 'ADMIN' | 'MEMBER';
+    token: string;
+  }): Promise<boolean> {
+    return this.deliver(
+      'clinic-invitation',
+      input.actorUserId,
+      input.to,
+      mailTemplates.clinicInvitation(
+        input.clinicName,
+        input.role,
+        this.link('/accept-invitation', input.token),
+      ),
+    );
+  }
 }

@@ -2,8 +2,19 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/client.js';
 
 export { PrismaClient };
-export { Prisma, OneTimeTokenPurpose, Specialty } from './generated/client.js';
-export type { OneTimeToken } from './generated/client.js';
+export {
+  Prisma,
+  ClinicInvitationStatus,
+  ClinicRole,
+  OneTimeTokenPurpose,
+  Specialty,
+} from './generated/client.js';
+export type {
+  Clinic,
+  ClinicInvitation,
+  ClinicMembership,
+  OneTimeToken,
+} from './generated/client.js';
 
 /**
  * Creates a PrismaClient backed by the PostgreSQL driver adapter.

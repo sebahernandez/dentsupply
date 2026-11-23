@@ -124,3 +124,44 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Clinics, authorization and isolation (HU-012..HU-015)
+
+Authorization lives in the API (`src/clinics/`), not in Better Auth:
+
+- `@ClinicAccess()` / `@ClinicAccess('ADMIN')` on any route with a `:clinicId`
+  param runs `ClinicMembershipGuard`, which reads the caller's membership from
+  the database on **every request** (roles are never cached in the session).
+  Outsiders get a 404 identical to a nonexistent clinic; members without the
+  role get 403.
+- Private resources (profile, sessions, and later searches, documents, lists,
+  RFQ) are owner-only: another user's id answers 404, same as a missing id.
+- Responses use explicit allowlist mappers (`application/clinic-dto.ts`); the
+  clinic panel never carries activity metrics.
+
+### Isolation suite (mandatory for every owner- or tenant-scoped route)
+
+`test/isolation/` holds a reusable harness. Users A (member, owner of private
+data), B (ADMIN of the same clinic) and an outsider are created once; each
+registered endpoint is attacked and the whole relevant state is compared
+before and after.
+
+To add a route:
+
+1. Implement the controller route.
+2. Register it once in `test/isolation/endpoints.ts`:
+   `{ route: 'GET /things/:thingId', kind: 'owner-resource', path: (ids) => ... }`.
+   Kinds: `owner-resource` (B asking for A's id gets 404 identical to a random
+   id), `owner-list` (B's list never contains A's data), `self-only` (acts on
+   the caller only; A's state must not change), `tenant` (outsider gets 404
+   identical to a missing clinic; `adminOnly` also checks a plain member gets 403) and `token` (link bound to another email). Extend `IdBundle` /
+   `buildWorld` in `harness.ts` when the route needs new fixtures (for example
+   an id of A's search).
+3. Only if the route is truly public or credential-bound, list it with a
+   reason in `test/isolation/public-routes.ts` instead.
+
+`test/isolation/route-coverage.e2e-spec.ts` reads the decorator metadata of
+every controller in the running app (`routes.ts`) and fails when a route is in
+neither the registry nor the public allowlist, or when an entry no longer
+exists. Routes served by Better Auth's own handler (OAuth callbacks) are not
+Nest controllers and are outside this check.

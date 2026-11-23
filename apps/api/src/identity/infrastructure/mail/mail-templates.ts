@@ -37,7 +37,28 @@ function render(
   return { subject, text, html };
 }
 
+const CLINIC_ROLE_LABELS = {
+  ADMIN: 'administrador',
+  MEMBER: 'miembro',
+} as const;
+
 export const mailTemplates = {
+  clinicInvitation: (
+    clinicName: string,
+    role: keyof typeof CLINIC_ROLE_LABELS,
+    link: string,
+  ) =>
+    render(
+      `Te invitaron a la clínica ${clinicName} en DentSupply`,
+      [
+        `Te invitaron a unirte a la clínica "${clinicName}" como ${CLINIC_ROLE_LABELS[role]}.`,
+        'Abre el siguiente enlace con la cuenta de este correo. Es de un solo uso y vence en 7 días. Si aún no tienes cuenta, podrás registrarte primero.',
+        'Unirte a una clínica no da acceso a tus búsquedas, listas, documentos ni RFQ a otros miembros, ni te da acceso a los de ellos.',
+        'Si no esperabas esta invitación, ignora este mensaje.',
+      ],
+      { label: 'Ver invitación', link },
+    ),
+
   verifyEmail: (link: string) =>
     render(
       'Confirma tu correo en DentSupply',
