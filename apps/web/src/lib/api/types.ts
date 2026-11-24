@@ -237,3 +237,149 @@ export interface NormalizationCorrectionInput {
   resolves?: NormalizationReason[];
   reason: string;
 }
+
+// --- Search (HU-001..HU-006) ----------------------------------------------
+
+export type SearchLevel = 'EXACT' | 'POSSIBLE' | 'ALTERNATIVE';
+export type ContactChannelKind =
+  'WHATSAPP' | 'EMAIL' | 'PHONE' | 'PRODUCT_PAGE';
+
+export interface SearchFilters {
+  /** Brand slug. */
+  brand?: string;
+  /** Attribute key -> value. */
+  attributes?: Record<string, string>;
+}
+
+export interface SearchEvidence {
+  rule: string;
+  matchedFields: {
+    field: string;
+    publicationValue: string;
+    variantValue: string;
+  }[];
+}
+
+export interface SearchOffer {
+  publicationId: string;
+  title: string | null;
+  supplierName: string;
+  sourceName: string;
+  /** Null for "sin clasificar" publications. */
+  level: SearchLevel | null;
+  preselectable: boolean;
+  evidence: SearchEvidence | null;
+  /** POSSIBLE: attributes the publication does not declare. */
+  differences: { key: string; label: string }[];
+  price: string | null;
+  currency: string | null;
+  taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  pricePerUnit: string | null;
+  pack: {
+    packType: string | null;
+    unitsPerPack: number | null;
+    unitType: string | null;
+    contentPerUnit: { amount: string; unit: string } | null;
+  };
+  stockReported: string | null;
+  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  shipping: string | null;
+  verifiedAt: string | null;
+  stale: boolean;
+  contact: {
+    /** Prefilled text: product name and code only. */
+    message: string;
+    channels: { kind: ContactChannelKind; href: string }[];
+  };
+}
+
+export interface ProductAttribute {
+  key: string;
+  label: string;
+  value: string;
+}
+
+export interface VariantResult {
+  kind: 'VARIANT';
+  id: string;
+  name: string;
+  brand: { slug: string; name: string };
+  line: string;
+  category: { key: string; name: string };
+  attributes: ProductAttribute[];
+  offers: SearchOffer[];
+}
+
+export interface UnclassifiedResult {
+  kind: 'UNCLASSIFIED';
+  id: string;
+  label: 'sin clasificar';
+  title: string | null;
+  brand: { slug: string; name: string } | null;
+  offers: SearchOffer[];
+}
+
+export interface AlternativeResult {
+  kind: 'ALTERNATIVE';
+  level: 'ALTERNATIVE';
+  preselectable: false;
+  warningKey: string;
+  id: string;
+  name: string;
+  brand: { slug: string; name: string };
+  line: string;
+  category: { key: string; name: string };
+  attributes: ProductAttribute[];
+  alternativeTo: string[];
+  offers: SearchOffer[];
+}
+
+export interface SearchFacets {
+  brands: { slug: string; name: string; count: number }[];
+  attributes: {
+    key: string;
+    label: string;
+    values: { value: string; count: number }[];
+  }[];
+}
+
+export interface SearchQuota {
+  limit: number;
+  remaining: number;
+}
+
+export interface SearchResponse {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  results: (VariantResult | UnclassifiedResult)[];
+  alternatives: { warningKey: string; items: AlternativeResult[] };
+  facets: SearchFacets;
+  coverage: 'complete' | 'partial';
+  partialSources: { name: string; supplierName: string }[];
+  /** Null for signed-in users. */
+  quota: SearchQuota | null;
+  historyEntryId: string | null;
+}
+
+export interface PendingSearch {
+  queryText: string;
+  filters: SearchFilters;
+  expiresAt: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  queryText: string;
+  filters: SearchFilters;
+  resultCount: number;
+  createdAt: string;
+}
+
+export interface HistoryPage {
+  entries: HistoryEntry[];
+  page: number;
+  pageSize: number;
+  total: number;
+}

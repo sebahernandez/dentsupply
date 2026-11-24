@@ -14,6 +14,8 @@ export interface AppHeaderProps {
 }
 
 const LINKS = [
+  { href: '/search', label: 'Buscar' },
+  { href: '/history', label: 'Historial' },
   { href: '/clinics', label: 'Clínicas' },
   { href: '/profile', label: 'Perfil' },
 ] as const;

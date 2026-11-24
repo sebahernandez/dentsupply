@@ -61,6 +61,8 @@ export const RULE_LABELS: Record<string, string> = {
   ATTRIBUTES_PARTIAL:
     'Misma marca y línea, con atributos sin declarar por la fuente',
   MANUAL: 'Decisión manual de un revisor',
+  SAME_CATEGORY:
+    'Misma categoría funcional asignada por el equipo de DentSupply',
 };
 
 export const FIELD_LABELS: Record<string, string> = {
@@ -107,23 +109,31 @@ const TAX_LABELS: Record<OfferView['taxStatus'], string> = {
   UNKNOWN: 'IVA desconocido',
 };
 
+/** What these helpers read: the review and the search offers both have it. */
+type DeclaredOffer = Pick<
+  OfferView,
+  'taxStatus' | 'stockReported' | 'stockState' | 'shipping'
+> & { price: string | null; currency: string | null };
+
 /** The price per pack as declared, in its own currency, never converted. */
-export function describePrice(offer: OfferView): string {
+export function describePrice(
+  offer: DeclaredOffer & { currencyDeclared?: string | null },
+): string {
   if (offer.price === null) return PRICE_UNKNOWN;
   const currency = offer.currency ?? offer.currencyDeclared;
   return currency ? `${offer.price} ${currency}` : offer.price;
 }
 
-export function describeTax(offer: OfferView): string {
+export function describeTax(offer: DeclaredOffer): string {
   return TAX_LABELS[offer.taxStatus];
 }
 
-export function describeStock(offer: OfferView): string {
+export function describeStock(offer: DeclaredOffer): string {
   if (offer.stockState === 'UNKNOWN') return STOCK_UNKNOWN;
   const state = offer.stockState === 'IN_STOCK' ? 'En stock' : 'Sin stock';
   return offer.stockReported ? `${state} (${offer.stockReported})` : state;
 }
 
-export function describeShipping(offer: OfferView): string {
+export function describeShipping(offer: DeclaredOffer): string {
   return offer.shipping ?? SHIPPING_UNKNOWN;
 }

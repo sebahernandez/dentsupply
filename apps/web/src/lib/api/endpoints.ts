@@ -5,12 +5,17 @@ import type {
   ClinicRole,
   Invitation,
   InvitationLookup,
+  HistoryPage,
   Member,
   MyClinic,
   NormalizationCorrectionInput,
+  PendingSearch,
   Profile,
   PublicationReviewDetail,
   QueuePage,
+  SearchFilters,
+  SearchQuota,
+  SearchResponse,
   SessionSummary,
   SpecialtyOption,
   VariantOption,
@@ -195,4 +200,26 @@ export const api = {
       `/catalog/publications/${publicationId}/report`,
       input,
     ),
+
+  // Search (HU-001..HU-006). The text travels in the POST body, never in a URL
+  // of the API.
+  search: (
+    input: { query: string; filters?: SearchFilters; page?: number },
+    opts?: Opts,
+  ) => post<SearchResponse>('/search', input, opts),
+  searchQuota: (opts?: Opts) =>
+    apiRequest<{ quota: SearchQuota | null }>('/search/quota', opts),
+  pendingSearch: (opts?: Opts) =>
+    apiRequest<{ pending: PendingSearch | null }>('/search/pending', opts),
+  acceptPendingSearch: () => post<SearchResponse>('/search/pending/accept'),
+  dismissPendingSearch: () =>
+    apiRequest<void>('/search/pending', { method: 'DELETE' }),
+  searchHistory: (page: number, opts?: Opts) =>
+    apiRequest<HistoryPage>(`/search/history?page=${page}`, opts),
+  rerunSearch: (entryId: string) =>
+    post<SearchResponse>(`/search/history/${entryId}/rerun`),
+  deleteHistoryEntry: (entryId: string) =>
+    apiRequest<void>(`/search/history/${entryId}`, { method: 'DELETE' }),
+  deleteHistory: () =>
+    apiRequest<void>('/search/history', { method: 'DELETE' }),
 };

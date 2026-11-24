@@ -3,6 +3,8 @@
 import { usePathname } from 'next/navigation';
 import { Suspense, useState, type ReactNode } from 'react';
 import { AppHeader } from '@/components/layout/app-header';
+import { PublicHeader } from '@/components/layout/public-header';
+import { PendingSearchContainer } from '@/features/search/pending-search-container';
 import { CapabilitiesProvider, useCapabilities } from './capabilities-provider';
 import { RequireSession } from './require-session';
 import { useSession } from './session-provider';
@@ -11,9 +13,12 @@ import { useSession } from './session-provider';
 export function AppShell({
   children,
   allowIncomplete = false,
+  requireSession = true,
 }: {
   children: ReactNode;
   allowIncomplete?: boolean;
+  /** False only for pages anonymous visitors may use (search, HU-001). */
+  requireSession?: boolean;
 }) {
   return (
     <CapabilitiesProvider>
@@ -23,9 +28,17 @@ export function AppShell({
           <ShellHeader />
         </Suspense>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
-          <RequireSession allowIncomplete={allowIncomplete}>
-            {children}
-          </RequireSession>
+          {requireSession ? (
+            <RequireSession allowIncomplete={allowIncomplete}>
+              <PendingSearchContainer />
+              {children}
+            </RequireSession>
+          ) : (
+            <>
+              <PendingSearchContainer />
+              {children}
+            </>
+          )}
         </main>
       </div>
     </CapabilitiesProvider>
@@ -38,6 +51,9 @@ function ShellHeader() {
   const { state: capabilities } = useCapabilities();
   const [signingOut, setSigningOut] = useState(false);
 
+  if (session.status === 'anonymous' || session.status === 'signed_out') {
+    return <PublicHeader />;
+  }
   if (session.status !== 'authenticated') return null;
 
   async function handleSignOut() {

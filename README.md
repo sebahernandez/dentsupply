@@ -143,21 +143,23 @@ The browser only talks to the web origin. `src/app/api/[...path]/route.ts` forwa
 
 ### Routes
 
-| Route                          | Purpose                                                              | Stories              |
-| ------------------------------ | -------------------------------------------------------------------- | -------------------- |
-| `/`                            | Landing; signed-in users are sent on to `/clinics`                   | -                    |
-| `/sign-up`                     | Registration, generic "Revisa tu correo", resend verification        | HU-007               |
-| `/verify-email?token=`         | Email link (single use); invalid link offers a resend                | HU-007               |
-| `/sign-in`                     | Password and "Continuar con Google"; unverified account -> resend    | HU-007 HU-008 HU-009 |
-| `/auth/error`                  | Landing for Better Auth errors (`?error=`)                           | HU-008               |
-| `/complete-profile`            | Specialty for Google-created accounts (`PROFILE_INCOMPLETE`)         | HU-008               |
-| `/forgot-password`             | Generic recovery request                                             | HU-010               |
-| `/reset-password?token=`       | Reset link and "create password" link (same API route)               | HU-010 HU-011        |
-| `/profile`                     | Name, specialty, email change, password, Google link, sessions       | HU-009 HU-011        |
-| `/confirm-email-change?token=` | Email change link (single use)                                       | HU-011               |
-| `/clinics`, `/clinics/new`     | My clinics, create clinic                                            | HU-012 HU-014        |
-| `/clinics/[clinicId]`          | Members (any member); roles, removal, invitations (ADMIN); leave     | HU-013 HU-014 HU-015 |
-| `/accept-invitation?token=`    | Invitation landing: sign in or sign up and come back, accept, reject | HU-013 HU-014        |
+| Route                                 | Purpose                                                                                                       | Stories               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `/`                                   | Landing with the search box; signed-in users are sent on to `/clinics`                                        | HU-001                |
+| `/search?q=&brand=&attr.<key>=&page=` | Results for anonymous visitors (2 free searches) and signed-in users; query, filters and page live in the URL | HU-001 HU-003..HU-006 |
+| `/history`                            | Private search history: repeat, delete one, delete all                                                        | HU-003                |
+| `/sign-up`                            | Registration, generic "Revisa tu correo", resend verification                                                 | HU-007                |
+| `/verify-email?token=`                | Email link (single use); invalid link offers a resend                                                         | HU-007                |
+| `/sign-in`                            | Password and "Continuar con Google"; unverified account -> resend                                             | HU-007 HU-008 HU-009  |
+| `/auth/error`                         | Landing for Better Auth errors (`?error=`)                                                                    | HU-008                |
+| `/complete-profile`                   | Specialty for Google-created accounts (`PROFILE_INCOMPLETE`)                                                  | HU-008                |
+| `/forgot-password`                    | Generic recovery request                                                                                      | HU-010                |
+| `/reset-password?token=`              | Reset link and "create password" link (same API route)                                                        | HU-010 HU-011         |
+| `/profile`                            | Name, specialty, email change, password, Google link, sessions                                                | HU-009 HU-011         |
+| `/confirm-email-change?token=`        | Email change link (single use)                                                                                | HU-011                |
+| `/clinics`, `/clinics/new`            | My clinics, create clinic                                                                                     | HU-012 HU-014         |
+| `/clinics/[clinicId]`                 | Members (any member); roles, removal, invitations (ADMIN); leave                                              | HU-013 HU-014 HU-015  |
+| `/accept-invitation?token=`           | Invitation landing: sign in or sign up and come back, accept, reject                                          | HU-013 HU-014         |
 
 The auth gate (`RequireSession`) only decides where to navigate (to `/sign-in?next=...` or `/complete-profile`); the API authorizes every call. `next` is accepted only as a same-origin path.
 

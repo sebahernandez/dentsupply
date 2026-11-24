@@ -50,6 +50,11 @@ export const ERROR_MESSAGES: Record<string, string> = {
     'La corrección no es válida. Revisa los datos ingresados.',
   VARIANT_NOT_FOUND: 'La variante elegida no existe o ya no está vigente.',
   NOTHING_TO_REVERT: 'No hay una decisión manual que revertir.',
+  SEARCH_FAILED:
+    'No pudimos completar la búsqueda. Inténtalo de nuevo en un momento.',
+  QUOTA_EXHAUSTED:
+    'Usaste tus búsquedas gratuitas. Crea una cuenta o inicia sesión para seguir buscando.',
+  PENDING_NOT_FOUND: 'Esa búsqueda ya no está disponible.',
   INVITATION_EMAIL_MISMATCH:
     'Esta invitación fue enviada a otro correo. Inicia sesión con una cuenta verificada con el correo invitado.',
 };

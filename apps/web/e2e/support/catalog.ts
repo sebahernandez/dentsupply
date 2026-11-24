@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import pg from 'pg';
+import { searchBrands, searchCanonical, seedSearchData } from './search-seed';
 
 // Seeds the catalog of the e2e database through the same admin CLI that
 // operators use (`pnpm --filter @dentsupply/catalog cli ...`). Everything here
@@ -120,16 +121,14 @@ export async function seedCatalog(): Promise<void> {
     JSON.stringify({ complete: true, items: seedItems() }),
   );
 
-  catalogCli([
-    'load-brands',
-    '--file',
-    join(repoRoot, 'data/catalog/brands.json'),
-  ]);
-  catalogCli([
-    'load-canonical',
-    '--file',
-    join(repoRoot, 'data/catalog/canonical.json'),
-  ]);
+  // The repository files plus the fictitious brands and products of the search
+  // tests (loading a file that omits entries would deactivate them).
+  const brandsFile = join(dir, 'brands.json');
+  const canonicalFile = join(dir, 'canonical.json');
+  writeFileSync(brandsFile, JSON.stringify(searchBrands(repoRoot)));
+  writeFileSync(canonicalFile, JSON.stringify(searchCanonical(repoRoot)));
+  catalogCli(['load-brands', '--file', brandsFile]);
+  catalogCli(['load-canonical', '--file', canonicalFile]);
   const registered = JSON.parse(
     catalogCli([
       'register-source',
@@ -149,6 +148,8 @@ export async function seedCatalog(): Promise<void> {
     itemsFile,
   ]);
   catalogCli(['match', '--source', registered.sourceId]);
+
+  await seedSearchData(dir, catalogCli, E2E_DATABASE_URL);
 }
 
 /** Id of a seeded publication, by its (unique) title. */

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { HomeSearch } from '@/features/search/home-search';
 import { HomeRedirect } from '@/features/session/home-redirect';
 import { buttonVariants } from '@/components/ui/button';
 
@@ -12,6 +13,7 @@ export default function Home() {
           tu consulta o clínica en Chile.
         </p>
       </div>
+      <HomeSearch />
       <nav aria-label="Acceso" className="flex flex-wrap justify-center gap-3">
         <Link href="/sign-in" className={buttonVariants({ size: 'lg' })}>
           Iniciar sesión

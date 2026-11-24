@@ -33,3 +33,27 @@ DATABASE_URL=postgresql://dentsupply:dentsupply@localhost:5432/dentsupply \
 To have something in the queue, load the fictitious catalog and an import file (see `data/catalog/README.md`): `load-brands`, `load-canonical`, `register-source`, `run-sync --source <id> --file <items.json>`, `match`.
 
 The Playwright suite seeds its own fictitious catalog in `dentsupply_web_e2e` before the tests (`e2e/global-setup.ts`, through the same CLI) and grants the role to its test users with `grant-role`.
+
+## Search (HU-001..HU-006)
+
+| Route                                 | Who                 | Purpose                                                                                                                                                                                     |
+| ------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` (search box)                      | anyone              | Opens `/search?q=...`. Anonymous visitors see how many free searches are left.                                                                                                              |
+| `/search?q=&brand=&attr.<key>=&page=` | anonymous or signed | Results. The URL holds query, filters and page (bookmarkable, back/forward work). Not behind `RequireSession`: the API decides (quota for anonymous visitors, history for signed-in users). |
+| `/history`                            | signed-in           | Private history (newest first): text, filters, date, result count; repeat (new entry, current catalog), delete one, delete all (confirmation).                                              |
+
+Behavior worth knowing:
+
+- Results are grouped by product variant; every offer shows its level badge with a plain explanation (`EXACT`, `POSSIBLE`, `ALTERNATIVE`, or "Sin clasificar" with no level), source, last verification date, "Desactualizado" when its source failed its last sync, and price/stock/shipping through the same helpers as the catalog review (`describePrice`, `describeStock`, `describeShipping`: «Precio por consultar», «Stock desconocido», «Despacho por confirmar con el proveedor»). The price per unit appears only when the API sends it. "Ver detalle y contacto" opens the evidence (rule, compared fields, unconfirmed attributes) and the contact channels. Alternatives are a separate section with the non-equivalence warning. A partial-coverage banner names the failed sources.
+- Contact (HU-005): only the channels the API sends (and whose scheme is `https`, `mailto` or `tel`) are listed, as plain links with `target="_blank" rel="noopener noreferrer"`. Nothing opens on its own; after a click the page says «Se abrió …» and never that a message was sent or received. The web does no tracking of clicks.
+- Errors (HU-006): a failed search shows a message, the request id as "Código de referencia" and "Reintentar"; it is never drawn as "Sin resultados". `QUOTA_EXHAUSTED` shows the sign-up invitation instead of results.
+- Pending query (HU-002): `PendingSearchContainer` (inside `AppShell`) asks `GET /search/pending` once the user is verified with a complete profile and offers «Continuar con tu búsqueda «…»». Accepting runs it (the API saves it in the history) and opens `/search?q=...` with that same answer (in-memory cache `search-cache.ts`, so the history does not get a second entry); dismissing deletes it. It is never executed automatically.
+- The in-memory cache also serves back/forward to a page already seen, so going back does not add history entries. A full reload searches again (and, for page 1, adds a history entry).
+- The search text is in the web URL (that is what makes it bookmarkable); the API call itself is a POST, so the API never sees it in a URL.
+- `ReportMatchButton` is shown on `EXACT`/`POSSIBLE` offers to signed-in users with a complete profile (not on unclassified offers or alternatives).
+
+Feature code: `src/features/search` (containers: `search-container`, `home-search`, `pending-search-container`, `history-container`; presentational views next to them; `search-params.ts` is the URL contract).
+
+### Search e2e data
+
+`e2e/support/search-seed.ts` adds fictitious brands, a category, three products and three suppliers to the example catalog (through the catalog CLI), plus supplier contact channels (one unsafe value on purpose) and a failed sync of one source (a feed file that does not exist) by SQL/CLI. Each Playwright test searches from its own `X-Forwarded-For` address (`e2e/support/search.ts`), so the anonymous per-network cap is never shared between tests or runs.
