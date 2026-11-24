@@ -262,24 +262,50 @@ El sistema SHALL clasificar el stock de cada oferta como CONFIRMED, REPORTED, UN
 - **THEN** se indica disponibilidad, sin mostrar la cantidad exacta
 
 ### Requirement: HU-036 Sincronización
-El sistema SHALL cumplir: Trabajos asíncronos, reintentos, resultados parciales y errores auditables.
+El sistema SHALL ejecutar las sincronizaciones como trabajos asíncronos, SHALL reintentar solo los errores transitorios, SHALL distinguir resultados completos, parciales y fallidos, y SHALL registrar cada ejecución y sus errores de forma auditable y sin secretos.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Error transitorio
+- **GIVEN** una sincronización que falla por timeout, error de red o respuesta 5xx
+- **WHEN** el sistema la procesa
+- **THEN** se reintenta con espera exponencial y variación aleatoria, hasta 5 intentos en total
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «sincronización»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Límite de solicitudes
+- **GIVEN** una respuesta 429 de una integración privada
+- **WHEN** el sistema la procesa
+- **THEN** espera lo que indique Retry-After antes de reintentar, sin superar los 5 intentos
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Error permanente
+- **GIVEN** una falla por credenciales revocadas, tienda inexistente o permiso retirado
+- **WHEN** el sistema la procesa
+- **THEN** no se reintenta y la fuente cambia de estado según HU-031, HU-032 o HU-033
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Reintentos agotados
+- **GIVEN** una sincronización que agotó sus 5 intentos
+- **WHEN** termina el último
+- **THEN** la ejecución queda FAILED, ninguna publicación se marca como desaparecida y se avisa al staff
+
+#### Scenario: Error en un solo ítem
+- **GIVEN** una sincronización en la que un ítem no se puede procesar
+- **WHEN** el resto de los ítems sí se procesa
+- **THEN** el ítem se registra con su código de error y la ejecución continúa
+- **AND** si no se pudo leer alguna página completa de la fuente, la ejecución queda PARTIAL
+
+#### Scenario: Registro de cada ejecución
+- **GIVEN** cualquier ejecución
+- **WHEN** termina
+- **THEN** registra su estado, duración, intentos, cantidad de publicaciones creadas, actualizadas, sin cambios, inválidas y con error, y los códigos de error
+- **AND** no registra credenciales, tokens ni contenido de las publicaciones
+
+#### Scenario: Sin ejecuciones superpuestas
+- **GIVEN** una fuente con una sincronización en curso
+- **WHEN** se programa otra para la misma fuente
+- **THEN** la segunda espera o se omite, nunca corren dos a la vez
+
+#### Scenario: Aviso al staff
+- **GIVEN** un evento que requiere avisar al staff: reintentos agotados, una fuente pausada por robots.txt o por bloqueos, o una fuente revocada
+- **WHEN** ocurre
+- **THEN** se envía un correo a los usuarios con rol PLATFORM_ADMIN con la fuente, el motivo y el código de referencia, sin secretos
+- **AND** se envía como máximo un aviso por fuente y motivo cada 24 horas
 
 ### Requirement: HU-037 Procedencia
 El sistema SHALL cumplir: Preservar atributos originales y origen antes de normalizar.
