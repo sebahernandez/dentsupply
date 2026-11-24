@@ -57,24 +57,49 @@ El sistema SHALL importar publicaciones de proveedores preservando proveedor, fu
 - **THEN** se puede ver de qué fuente y de qué sincronización vino cada versión
 
 ### Requirement: HU-025 Normalización
-El sistema SHALL cumplir: Normalizar marca, unidad y presentación sin perder original ni confundir tamaños de envase.
+El sistema SHALL derivar de cada publicación una marca, unidad y presentación normalizadas, SHALL conservar siempre el original, y SHALL NOT asumir un tamaño de envase que la publicación no declara.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Marca normalizada
+- **GIVEN** una publicación con una marca escrita de una forma conocida, por ejemplo con otra capitalización o un alias registrado
+- **WHEN** se normaliza
+- **THEN** se asocia a la marca canónica y se conserva el texto original
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «normalización»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Marca desconocida
+- **GIVEN** una publicación con una marca que no coincide con ninguna marca ni alias registrados
+- **WHEN** se normaliza
+- **THEN** queda marcada como «marca no normalizada», con su texto original, sin adivinar una marca
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Unidades convertidas sin pérdida
+- **GIVEN** una publicación que expresa su contenido en kg, mg, l, cm u otra unidad convertible
+- **WHEN** se normaliza
+- **THEN** el contenido se expresa en la unidad base (g, ml, mm o unidad) con conversión exacta
+- **AND** se aceptan decimales con coma o con punto, por ejemplo «1,8 ml»
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Presentación completa
+- **GIVEN** una publicación como «caja 50 carpules 1,8 ml»
+- **WHEN** se normaliza
+- **THEN** la presentación queda como envase caja, 50 unidades por envase, unidad carpule y contenido de 1,8 ml por unidad
+
+#### Scenario: Tamaño de envase no declarado
+- **GIVEN** una publicación que no indica cuántas unidades trae el envase
+- **WHEN** se normaliza
+- **THEN** las unidades por envase quedan como desconocidas, nunca como 1 por defecto
+- **AND** la publicación queda señalada para revisión según HU-029
+
+#### Scenario: Presentación ambigua
+- **GIVEN** una publicación con datos de presentación contradictorios o que admiten más de una lectura
+- **WHEN** se normaliza
+- **THEN** no se elige una interpretación: los campos ambiguos quedan desconocidos y la publicación se señala para revisión
+
+#### Scenario: Original intacto y renormalizable
+- **GIVEN** una publicación ya normalizada
+- **WHEN** cambian las reglas de normalización
+- **THEN** se puede recalcular la normalización desde el original, y el original no cambia
+
+#### Scenario: Corrección manual prevalece
+- **GIVEN** una publicación cuya normalización fue corregida manualmente según HU-029
+- **WHEN** se renormaliza automáticamente
+- **THEN** se mantiene la corrección manual
 
 ### Requirement: HU-026 Canónicos
 El sistema SHALL cumplir: Relacionar publicaciones a producto y variante canónicos con evidencia técnica.
