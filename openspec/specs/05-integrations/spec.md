@@ -56,24 +56,54 @@ El sistema SHALL registrar cada fuente con su proveedor, dominio, tipo, estado y
 - **THEN** el backend lo rechaza sin revelar las fuentes
 
 ### Requirement: HU-031 Shopify
-El sistema SHALL cumplir: Conectar mediante autorización oficial, scopes mínimos y webhooks verificados.
+El sistema SHALL conectar tiendas Shopify mediante OAuth oficial con scopes mínimos de solo lectura, SHALL guardar las credenciales cifradas y SHALL procesar solo webhooks con firma verificada.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Conectar una tienda
+- **GIVEN** un proveedor asociado aprobado, con suscripción vigente, y un usuario OWNER o MANAGER
+- **WHEN** inicia la conexión con su dominio myshopify.com y autoriza en Shopify
+- **THEN** se valida el state, la firma HMAC del callback y que el dominio sea *.myshopify.com
+- **AND** el token de acceso se guarda cifrado y la fuente queda ACTIVE con una sincronización completa en cola
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «shopify»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Scopes mínimos
+- **GIVEN** cualquier conexión con Shopify
+- **WHEN** se solicita autorización
+- **THEN** se piden solo scopes de lectura de productos e inventario, nunca de escritura
+- **AND** si los scopes otorgados no coinciden con los pedidos, la conexión no se completa
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Autorización rechazada o manipulada
+- **GIVEN** un callback con state inválido, firma incorrecta, dominio que no es myshopify.com o autorización denegada
+- **WHEN** el sistema lo procesa
+- **THEN** no se guarda ningún token ni se crea la fuente
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Webhook con firma válida
+- **GIVEN** un webhook de cambio de producto o inventario con firma HMAC válida
+- **WHEN** llega
+- **THEN** se encola la actualización de esa publicación, leyendo el estado actual desde la API
+
+#### Scenario: Webhook con firma inválida
+- **GIVEN** un webhook sin firma o con firma incorrecta
+- **WHEN** llega
+- **THEN** se responde 401 y no se procesa
+
+#### Scenario: Webhook duplicado o fuera de orden
+- **GIVEN** un webhook ya recibido, o uno más antiguo que el último procesado para esa publicación
+- **WHEN** llega
+- **THEN** se descarta sin cambiar datos
+
+#### Scenario: Desinstalación de la app
+- **GIVEN** una tienda que desinstala la app
+- **WHEN** llega el webhook de desinstalación
+- **THEN** el token se elimina, la fuente pasa a REVOKED y sus publicaciones a NOT_CURRENT, conservadas como históricas
+
+#### Scenario: Webhooks de privacidad
+- **GIVEN** un webhook customers/data_request, customers/redact o shop/redact con firma válida
+- **WHEN** llega
+- **THEN** se responde según corresponda: no se guardan datos de clientes de la tienda, y shop/redact elimina las credenciales y los datos de conexión de esa tienda
+
+#### Scenario: Credenciales nunca expuestas
+- **GIVEN** cualquier respuesta, log o evento de auditoría
+- **WHEN** involucra una conexión Shopify
+- **THEN** nunca contiene el token ni el client secret
 
 ### Requirement: HU-032 WooCommerce
 El sistema SHALL cumplir: Usar API autorizada con credenciales cifradas y sincronización idempotente.
