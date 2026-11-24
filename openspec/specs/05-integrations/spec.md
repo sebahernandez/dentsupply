@@ -416,24 +416,44 @@ El sistema SHALL permitir solo a un PLATFORM_ADMIN aprobar o rechazar solicitude
 - **THEN** el backend lo rechaza sin revelar la cola
 
 ### Requirement: HU-040 Suscripción
-El sistema SHALL cumplir: Activación por suscripción válida; vencida suspende panel e integraciones privadas; ofertas históricas no vigentes.
+El sistema SHALL activar el panel y las integraciones privadas de un proveedor solo mientras tenga una suscripción vigente, y al vencer SHALL suspenderlos y conservar sus ofertas como históricas no vigentes, sin afectar sus fuentes públicas permitidas.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Registrar un período
+- **GIVEN** un proveedor aprobado
+- **WHEN** un PLATFORM_ADMIN registra un período de suscripción con fecha de inicio, fecha de término (zona horaria America/Santiago) y una referencia del pago
+- **THEN** el proveedor queda con suscripción vigente durante ese período y se registra un evento de auditoría
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «suscripción»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Activación
+- **GIVEN** un proveedor con suscripción vigente
+- **WHEN** su OWNER o MANAGER entra al panel
+- **THEN** puede usarlo y conectar sus integraciones privadas
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Sin suscripción vigente
+- **GIVEN** un proveedor sin suscripción vigente
+- **WHEN** un usuario del proveedor entra al panel
+- **THEN** solo ve el estado de su suscripción y no puede conectar ni sincronizar integraciones
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Vencimiento
+- **GIVEN** un proveedor cuya suscripción termina, sin período de gracia
+- **WHEN** pasa la fecha de término
+- **THEN** sus integraciones privadas pasan a SUSPENDED y sus publicaciones a NOT_CURRENT, conservadas como históricas
+- **AND** las credenciales se conservan cifradas, sin usarse
+- **AND** sus fuentes públicas permitidas siguen indexándose de forma independiente
+
+#### Scenario: Aviso previo
+- **GIVEN** una suscripción vigente
+- **WHEN** faltan 14 días y luego 3 días para su término
+- **THEN** se envía un aviso por correo a los OWNER del proveedor
+
+#### Scenario: Reactivación
+- **GIVEN** un proveedor suspendido por vencimiento
+- **WHEN** un PLATFORM_ADMIN registra un nuevo período vigente
+- **THEN** sus integraciones vuelven a ACTIVE y se encola una reconciliación completa, que vuelve a dejar vigentes las publicaciones encontradas
+
+#### Scenario: Períodos inválidos
+- **GIVEN** un período con fecha de término anterior o igual a la de inicio, o que se superpone con otro período del mismo proveedor
+- **WHEN** se intenta registrar
+- **THEN** se rechaza
 
 ### Requirement: HU-041 Roles proveedor
 El sistema SHALL cumplir: OWNER, MANAGER y VIEWER aislados por empresa; revocación de credenciales.
