@@ -218,21 +218,50 @@ El sistema SHALL conservar de cada oferta su precio, moneda, base de precio, sit
 - **THEN** se conserva el valor anterior con su fecha, y la oferta vigente muestra el nuevo
 
 ### Requirement: HU-029 Revisión
-El sistema SHALL cumplir: Permitir corregir asociaciones con auditoría y sin alterar datos originales.
+El sistema SHALL permitir al staff con rol de revisión de catálogo corregir asociaciones y normalizaciones con auditoría, SHALL permitir a los profesionales reportar coincidencias incorrectas, y SHALL NOT alterar el contenido original de las publicaciones.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Cola de revisión
+- **GIVEN** publicaciones señaladas por envase desconocido, presentación ambigua, identificador en conflicto o empate entre candidatas
+- **WHEN** un revisor abre la cola
+- **THEN** ve cada publicación con el motivo por el que fue señalada
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «revisión»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Corregir una asociación
+- **GIVEN** una publicación en revisión
+- **WHEN** el revisor la asocia a una variante con un nivel, o la marca como sin canónico, indicando un motivo
+- **THEN** la asociación cambia y la auditoría registra quién, cuándo, el estado anterior, el nuevo y el motivo
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Motivo obligatorio
+- **GIVEN** un revisor que corrige una asociación o una normalización
+- **WHEN** no indica motivo
+- **THEN** se rechaza la corrección y nada cambia
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Corregir la normalización
+- **GIVEN** una publicación con unidades por envase desconocidas
+- **WHEN** el revisor indica el valor correcto
+- **THEN** se guarda como corrección manual que prevalece según HU-025, y el contenido original no cambia
+
+#### Scenario: Decisión manual persistente
+- **GIVEN** una asociación corregida manualmente
+- **WHEN** se vuelve a ejecutar el matching automático
+- **THEN** la corrección se mantiene hasta que un revisor la revierta
+
+#### Scenario: Original inalterable
+- **GIVEN** cualquier usuario, incluido un revisor
+- **WHEN** intenta modificar el contenido original de una publicación
+- **THEN** no existe forma de hacerlo
+
+#### Scenario: Reporte de un profesional
+- **GIVEN** un profesional que ve una coincidencia que considera incorrecta
+- **WHEN** la reporta con un comentario opcional
+- **THEN** la publicación entra a la cola de revisión con el motivo «reportada por un usuario»
+- **AND** su identidad no se muestra a proveedores
+
+#### Scenario: Sin rol de revisión
+- **GIVEN** un usuario sin rol de revisión de catálogo
+- **WHEN** intenta ver la cola o corregir una asociación
+- **THEN** el backend lo rechaza sin revelar la cola
+
+#### Scenario: Efecto en comparaciones guardadas
+- **GIVEN** una comparación ya guardada que incluía una asociación luego corregida
+- **WHEN** se corrige la asociación
+- **THEN** las búsquedas nuevas usan la corrección y la comparación guardada no cambia
