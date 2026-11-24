@@ -150,24 +150,54 @@ El sistema SHALL conectar tiendas WooCommerce mediante el flujo oficial de autor
 - **THEN** nunca contiene las claves
 
 ### Requirement: HU-033 Indexación pública
-El sistema SHALL cumplir: Indexar solo fuentes públicas permitidas, sin evadir controles, con URL y fecha.
+El sistema SHALL indexar solo fuentes PUBLIC activas, identificándose de forma honesta, respetando robots.txt y los límites del sitio, SHALL NOT evadir ningún control de acceso, y SHALL registrar la URL y la fecha de cada publicación indexada.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Solo fuentes permitidas
+- **GIVEN** una fuente PUBLIC que no está en ACTIVE
+- **WHEN** llega su horario de sincronización
+- **THEN** no se realiza ninguna solicitud a ese sitio
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «indexación pública»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Identificación honesta
+- **GIVEN** cualquier solicitud a una fuente pública
+- **WHEN** se envía
+- **THEN** usa un User-Agent fijo que identifica a DentSupply y una URL con información de contacto, sin rotar User-Agent, IP ni usar proxies
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: robots.txt por URL
+- **GIVEN** una URL que robots.txt no permite para el User-Agent de DentSupply
+- **WHEN** el indexador la encuentra
+- **THEN** no la solicita
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Controles de acceso
+- **GIVEN** una respuesta 401, 403 o 429, o una página de desafío anti-bot o CAPTCHA
+- **WHEN** la recibe el indexador
+- **THEN** detiene la ejecución, la marca PARTIAL sin marcar publicaciones como desaparecidas y respeta Retry-After
+- **AND** nunca intenta resolver el desafío, iniciar sesión ni acceder a contenido restringido
+
+#### Scenario: Bloqueos repetidos
+- **GIVEN** una fuente cuyas dos últimas ejecuciones se detuvieron por controles de acceso
+- **WHEN** termina la segunda
+- **THEN** la fuente pasa a PAUSED con el motivo y se avisa al staff
+
+#### Scenario: Descubrimiento acotado
+- **GIVEN** una fuente pública activa
+- **WHEN** se ejecuta
+- **THEN** descubre productos solo desde el sitemap declarado o una lista de URLs registrada por el staff, dentro del mismo dominio y con un máximo de 5.000 páginas por ejecución
+
+#### Scenario: Solo datos estructurados
+- **GIVEN** una página de producto
+- **WHEN** se procesa
+- **THEN** se extraen los datos solo de su marcado estructurado schema.org Product y Offer
+- **AND** si la página no lo tiene, no se crea ninguna publicación ni se adivinan datos del HTML
+
+#### Scenario: URL y fecha de cada publicación
+- **GIVEN** una publicación indexada desde una fuente pública
+- **WHEN** se guarda
+- **THEN** conserva la URL exacta de la página y la fecha de la solicitud, según HU-024
+
+#### Scenario: Protección SSRF
+- **GIVEN** cualquier URL descubierta o registrada
+- **WHEN** se va a solicitar
+- **THEN** se aplica la protección SSRF de HU-032
 
 ### Requirement: HU-034 Precios
 El sistema SHALL cumplir: Guardar fecha de verificación, moneda, impuestos conocidos e historial.
