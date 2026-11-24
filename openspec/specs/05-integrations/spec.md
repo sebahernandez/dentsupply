@@ -370,24 +370,50 @@ El sistema SHALL permitir a una cuenta SUPPLIER verificada enviar una solicitud 
 - **THEN** el backend lo rechaza
 
 ### Requirement: HU-039 Aprobación
-El sistema SHALL cumplir: Solo administrador aprueba/rechaza con auditoría; no implica pago.
+El sistema SHALL permitir solo a un PLATFORM_ADMIN aprobar o rechazar solicitudes de proveedor, con auditoría, y la aprobación SHALL NOT activar una suscripción ni ningún beneficio pagado.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Cola de solicitudes
+- **GIVEN** solicitudes en PENDING
+- **WHEN** un PLATFORM_ADMIN abre la cola
+- **THEN** las ve de la más antigua a la más reciente con todos sus datos
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «aprobación»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Aprobar
+- **GIVEN** una solicitud en PENDING
+- **WHEN** un PLATFORM_ADMIN la aprueba con una nota interna opcional
+- **THEN** se crea el proveedor ASSOCIATE con los datos de la solicitud y la cuenta solicitante como OWNER
+- **AND** el proveedor queda sin suscripción, por lo que su panel e integraciones no se activan hasta cumplir HU-040
+- **AND** se avisa al solicitante por correo y se registra un evento de auditoría
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Rechazar
+- **GIVEN** una solicitud en PENDING
+- **WHEN** un PLATFORM_ADMIN la rechaza
+- **THEN** debe escribir un motivo, que se envía al solicitante por correo
+- **AND** la solicitud queda REJECTED, la cuenta puede enviar una nueva y se registra un evento de auditoría
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Rechazo sin motivo
+- **GIVEN** un PLATFORM_ADMIN que rechaza una solicitud
+- **WHEN** no indica motivo
+- **THEN** se rechaza la operación y la solicitud sigue en PENDING
+
+#### Scenario: Aprobación no implica pago
+- **GIVEN** un proveedor recién aprobado
+- **WHEN** aparecen sus ofertas en búsquedas
+- **THEN** su clasificación y su posición son las mismas que las de cualquier proveedor, según HU-042
+
+#### Scenario: Conflicto de interés
+- **GIVEN** un PLATFORM_ADMIN que es el solicitante o tiene un rol en un proveedor
+- **WHEN** intenta decidir sobre esa solicitud
+- **THEN** se rechaza la operación
+
+#### Scenario: RUT aprobado en paralelo
+- **GIVEN** dos solicitudes en PENDING con el mismo RUT
+- **WHEN** se aprueba la primera
+- **THEN** la segunda ya no se puede aprobar y se indica que la empresa ya está registrada
+
+#### Scenario: Sin rol de administrador
+- **GIVEN** una cuenta sin rol PLATFORM_ADMIN
+- **WHEN** intenta ver la cola o decidir una solicitud
+- **THEN** el backend lo rechaza sin revelar la cola
 
 ### Requirement: HU-040 Suscripción
 El sistema SHALL cumplir: Activación por suscripción válida; vencida suspende panel e integraciones privadas; ofertas históricas no vigentes.
