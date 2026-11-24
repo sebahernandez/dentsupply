@@ -106,24 +106,48 @@ El sistema SHALL conectar tiendas Shopify mediante OAuth oficial con scopes mín
 - **THEN** nunca contiene el token ni el client secret
 
 ### Requirement: HU-032 WooCommerce
-El sistema SHALL cumplir: Usar API autorizada con credenciales cifradas y sincronización idempotente.
+El sistema SHALL conectar tiendas WooCommerce mediante el flujo oficial de autorización con claves de solo lectura, SHALL guardarlas cifradas, SHALL proteger toda llamada saliente contra SSRF y SHALL sincronizar de forma idempotente.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Conectar una tienda
+- **GIVEN** un proveedor asociado aprobado, con suscripción vigente, y un usuario OWNER o MANAGER
+- **WHEN** ingresa la URL https de su tienda y autoriza en WooCommerce con permiso de lectura
+- **THEN** se reciben las claves en el callback, se validan contra la tienda registrada y se guardan cifradas
+- **AND** la fuente queda ACTIVE con una sincronización completa en cola
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «woocommerce»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Callback no solicitado o manipulado
+- **GIVEN** un POST al callback con un token de conexión inexistente, vencido (más de 15 minutos) o ya usado, o con claves que no funcionan contra la tienda registrada
+- **WHEN** llega
+- **THEN** se descarta sin guardar ninguna clave
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Permiso excesivo
+- **GIVEN** claves recibidas con permiso write o read_write
+- **WHEN** se validan
+- **THEN** se rechazan, no se guardan y se le pide al proveedor autorizar solo lectura
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Protección SSRF
+- **GIVEN** una URL de tienda que no es https, o cuyo dominio resuelve a una IP privada, de loopback o link-local, o que redirige hacia una de ellas
+- **WHEN** se intenta conectar o sincronizar
+- **THEN** la llamada no se realiza y se informa que la URL no es válida
+
+#### Scenario: Sincronización incremental
+- **GIVEN** una tienda conectada
+- **WHEN** corre la sincronización horaria
+- **THEN** se leen solo los productos modificados desde la última sincronización exitosa, sin duplicar publicaciones
+
+#### Scenario: Reconciliación diaria
+- **GIVEN** una tienda conectada
+- **WHEN** corre la reconciliación completa de cada 24 horas
+- **THEN** se detectan los productos eliminados según HU-024
+
+#### Scenario: Claves revocadas
+- **GIVEN** una tienda que revocó las claves
+- **WHEN** una sincronización recibe 401 o 403
+- **THEN** la fuente pasa a REVOKED, sus publicaciones a NOT_CURRENT y se avisa al proveedor
+
+#### Scenario: Credenciales nunca expuestas
+- **GIVEN** cualquier respuesta, log o evento de auditoría
+- **WHEN** involucra una conexión WooCommerce
+- **THEN** nunca contiene las claves
 
 ### Requirement: HU-033 Indexación pública
 El sistema SHALL cumplir: Indexar solo fuentes públicas permitidas, sin evadir controles, con URL y fecha.
