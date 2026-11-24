@@ -432,6 +432,7 @@ El sistema SHALL activar el panel y las integraciones privadas de un proveedor s
 - **GIVEN** un proveedor sin suscripción vigente
 - **WHEN** un usuario del proveedor entra al panel
 - **THEN** solo ve el estado de su suscripción y no puede conectar ni sincronizar integraciones
+- **AND** puede igualmente desconectar sus integraciones, lo que elimina las credenciales según HU-041
 
 #### Scenario: Vencimiento
 - **GIVEN** un proveedor cuya suscripción termina, sin período de gracia
