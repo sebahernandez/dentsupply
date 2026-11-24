@@ -6,24 +6,54 @@ Proveedores asociados y externos: solicitud y aprobación, suscripción, integra
 ## Requirements
 
 ### Requirement: HU-030 Fuentes
-El sistema SHALL cumplir: Registrar fuente, dominio, tipo, estado y política de sincronización.
+El sistema SHALL registrar cada fuente con su proveedor, dominio, tipo, estado y política de sincronización, y SHALL NOT sincronizar una fuente pública sin evidencia de permiso verificada.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Registrar una fuente
+- **GIVEN** un proveedor existente
+- **WHEN** se registra una fuente con tipo SHOPIFY, WOOCOMMERCE, PUBLIC o FILE_IMPORT y un dominio https
+- **THEN** queda guardada con su dominio normalizado (minúsculas, sin puerto ni ruta, en punycode), su tipo, su política de sincronización y el estado inicial que le corresponde
+- **AND** se registra un evento de auditoría
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «fuentes»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Fuente pública sin permiso
+- **GIVEN** una fuente PUBLIC recién registrada
+- **WHEN** todavía no tiene evidencia de permiso verificada
+- **THEN** queda en PENDING_VERIFICATION y ninguna sincronización puede ejecutarse
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Activar una fuente pública
+- **GIVEN** una fuente PUBLIC en PENDING_VERIFICATION
+- **WHEN** un administrador de plataforma registra la base del permiso (permiso escrito, o términos de uso más robots.txt), la evidencia, la fecha y su identidad
+- **THEN** la fuente pasa a ACTIVE y la evidencia queda asociada y auditada
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: robots.txt verificado en cada sincronización
+- **GIVEN** una fuente PUBLIC activa cuya base es términos de uso más robots.txt
+- **WHEN** su robots.txt ya no permite las rutas de productos al iniciar una sincronización
+- **THEN** la sincronización no se ejecuta, la fuente pasa a PAUSED con el motivo y se avisa al staff
+
+#### Scenario: Reverificación periódica
+- **GIVEN** una fuente PUBLIC cuya evidencia se verificó hace más de 90 días
+- **WHEN** llega su próxima sincronización
+- **THEN** pasa a PENDING_VERIFICATION hasta que se vuelva a verificar
+
+#### Scenario: Pausar y reanudar
+- **GIVEN** una fuente activa
+- **WHEN** un administrador de plataforma la pausa o la reanuda indicando un motivo
+- **THEN** cambia de estado, las sincronizaciones se detienen o se retoman, y queda auditado
+
+#### Scenario: Dominio duplicado
+- **GIVEN** un dominio que ya tiene una fuente PUBLIC
+- **WHEN** se intenta registrar otra fuente PUBLIC para el mismo dominio
+- **THEN** se rechaza
+- **AND** sí se permite una fuente PUBLIC y una integración privada para el mismo dominio
+
+#### Scenario: Política de sincronización
+- **GIVEN** cualquier fuente
+- **WHEN** se ejecuta según su política
+- **THEN** las integraciones privadas reciben webhooks y una reconciliación completa cada 24 horas, y las fuentes públicas se sincronizan como máximo una vez cada 24 horas, con a lo sumo 1 solicitud por segundo, o más lento si su robots.txt indica Crawl-delay
+
+#### Scenario: Sin rol de administrador de plataforma
+- **GIVEN** un usuario sin ese rol
+- **WHEN** intenta registrar, activar, pausar o ver fuentes
+- **THEN** el backend lo rechaza sin revelar las fuentes
 
 ### Requirement: HU-031 Shopify
 El sistema SHALL cumplir: Conectar mediante autorización oficial, scopes mínimos y webhooks verificados.
