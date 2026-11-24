@@ -336,24 +336,38 @@ El sistema SHALL guardar el contenido de cada fuente exactamente como se recibi�
 - **THEN** no contiene datos de clientes ni de pedidos, porque las consultas solo piden productos e inventario
 
 ### Requirement: HU-038 Solicitud de proveedor
-El sistema SHALL cumplir: Recibir solicitud comercial PENDING sin activar privilegios.
+El sistema SHALL permitir a una cuenta SUPPLIER verificada enviar una solicitud comercial que queda en PENDING, y SHALL NOT otorgar ningún privilegio de proveedor hasta su aprobación.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Enviar solicitud
+- **GIVEN** una cuenta SUPPLIER verificada sin solicitud abierta
+- **WHEN** envía razón social, RUT de la empresa, sitio web https, nombre y teléfono de contacto, plataforma de su tienda (Shopify, WooCommerce, otra o ninguna) y un mensaje opcional
+- **THEN** la solicitud queda en PENDING y se avisa al staff
+- **AND** la cuenta no obtiene panel, roles ni acceso a integraciones
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «solicitud de proveedor»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Datos inválidos
+- **GIVEN** una cuenta SUPPLIER verificada
+- **WHEN** omite un campo obligatorio, envía un RUT con dígito verificador inválido o un sitio que no es https
+- **THEN** se rechaza con un error por campo y no se crea la solicitud
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Una solicitud abierta a la vez
+- **GIVEN** una cuenta con una solicitud en PENDING
+- **WHEN** intenta enviar otra
+- **THEN** se rechaza indicando que ya tiene una solicitud en revisión
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Empresa ya registrada
+- **GIVEN** un RUT que ya pertenece a un proveedor aprobado
+- **WHEN** otra cuenta envía una solicitud con ese RUT
+- **THEN** se rechaza indicando que la empresa ya está registrada y que pida acceso a su OWNER
+
+#### Scenario: Ver y cancelar la propia solicitud
+- **GIVEN** una cuenta con una solicitud
+- **WHEN** la consulta o la cancela mientras está en PENDING
+- **THEN** ve su estado, o queda CANCELLED y puede enviar una nueva
+
+#### Scenario: Cuenta no autorizada
+- **GIVEN** una cuenta PROFESSIONAL o una cuenta sin verificar
+- **WHEN** intenta enviar una solicitud de proveedor
+- **THEN** el backend lo rechaza
 
 ### Requirement: HU-039 Aprobación
 El sistema SHALL cumplir: Solo administrador aprueba/rechaza con auditoría; no implica pago.
