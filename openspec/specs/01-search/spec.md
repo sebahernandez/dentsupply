@@ -253,21 +253,36 @@ El sistema SHALL mostrar los canales de contacto que el proveedor tenga registra
 - **THEN** no se guarda qué usuario contactó a qué proveedor
 
 ### Requirement: HU-006 Errores y trazabilidad
-El sistema SHALL cumplir: Mostrar cobertura parcial y fallas sin inventar precios, stock o resultados.
+El sistema SHALL informar la cobertura parcial y las fallas de una búsqueda tal como ocurrieron, SHALL distinguir una falla de una búsqueda sin resultados, y SHALL NOT inventar precios, stock ni resultados.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Fuentes con sincronización fallida
+- **GIVEN** una búsqueda cuyos resultados incluyen fuentes cuya última sincronización falló
+- **WHEN** se muestran los resultados
+- **THEN** se avisa que la cobertura puede estar incompleta y se nombran esas fuentes
+- **AND** sus ofertas se muestran con la fecha de su última verificación exitosa, marcadas como desactualizadas según HU-034 y HU-035
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «errores y trazabilidad»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Falla de la búsqueda
+- **GIVEN** que la búsqueda no puede ejecutarse por un error del sistema
+- **WHEN** el usuario busca
+- **THEN** se muestra un mensaje de error con la opción de reintentar
+- **AND** nunca se muestra como «sin resultados»
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Falla distinta de sin resultados
+- **GIVEN** una búsqueda que se ejecutó sin errores y no encontró productos
+- **WHEN** se muestra
+- **THEN** se informa «sin resultados», distinguible de un error
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Código de referencia
+- **GIVEN** cualquier error mostrado al usuario
+- **WHEN** se muestra
+- **THEN** incluye el request id del evento como código de referencia para soporte, sin exponer detalles técnicos
+
+#### Scenario: Logs sin contenido de la búsqueda
+- **GIVEN** cualquier búsqueda, exitosa o fallida
+- **WHEN** se registra en los logs
+- **THEN** se registran identificador, duración, cantidad de resultados y resultado, pero no el texto buscado
+
+#### Scenario: Sin datos inventados
+- **GIVEN** ofertas con precio o stock ausentes
+- **WHEN** se muestran, incluso en cobertura parcial
+- **THEN** se aplican «Precio por consultar» y «Stock desconocido» según HU-004, nunca un valor estimado
