@@ -3,13 +3,20 @@ import type { BrandEntry } from '../domain/brand-dictionary.js';
 import { D, decimalToString } from '../domain/decimal.js';
 import type { Normalization } from '../domain/normalizer.js';
 import type { OfferValues } from '../domain/offer.js';
-import type { JsonValue, SourceInfo, SourceStatus } from '../domain/types.js';
+import type {
+  ItemProvenance,
+  JsonValue,
+  SourceInfo,
+  SourceKind,
+  SourceStatus,
+} from '../domain/types.js';
 import type {
   CatalogRepository,
   CatalogStore,
   NewPublication,
   OfferHistoryEntry,
   PublicationPatch,
+  RemapPatch,
   RunFinish,
   StoredOffer,
   StoredPublication,
@@ -39,6 +46,8 @@ function toStoredOffer(row: OfferRow): StoredOffer {
       taxStatus: row.taxStatus,
       stockReported: row.stockReported,
       stockState: row.stockState,
+      stockQuantity: decimalOut(row.stockQuantity),
+      inventoryTracked: row.inventoryTracked,
       shipping: row.shipping,
     },
   };
@@ -47,6 +56,9 @@ function toStoredOffer(row: OfferRow): StoredOffer {
 function toStored(row: PublicationRow): StoredPublication {
   return {
     id: row.id,
+    sourceId: row.sourceId,
+    lastSeenAt: row.lastSeenAt,
+    mapperVersion: row.mapperVersion,
     status: row.status,
     invalidReason: row.invalidReason,
     contentHash: row.contentHash,
@@ -95,6 +107,8 @@ const offerData = (values: OfferValues) => ({
   taxStatus: values.taxStatus,
   stockReported: values.stockReported,
   stockState: values.stockState,
+  stockQuantity: values.stockQuantity,
+  inventoryTracked: values.inventoryTracked,
   shipping: values.shipping,
 });
 
@@ -114,6 +128,8 @@ export class PrismaCatalogRepository implements CatalogRepository {
       isPrivateIntegration: row.isPrivateIntegration,
       supplierId: row.supplierId,
       supplierStatus: row.supplier.status,
+      status: row.status,
+      domain: row.domain,
     };
   }
 
@@ -127,14 +143,18 @@ export class PrismaCatalogRepository implements CatalogRepository {
     }));
   }
 
-  async startRun(sourceId: string, startedAt: Date): Promise<{ id: string }> {
+  async startRun(
+    sourceId: string,
+    startedAt: Date,
+    attempt = 1,
+  ): Promise<{ id: string }> {
     // Callers hold the per-source lock, so any RUNNING run is a dead one.
     await this.db.syncRun.updateMany({
       where: { sourceId, status: 'RUNNING' },
       data: { status: 'FAILED', finishedAt: startedAt, errorCode: 'ABANDONED' },
     });
     const run = await this.db.syncRun.create({
-      data: { sourceId, startedAt },
+      data: { sourceId, startedAt, attempt },
       select: { id: true },
     });
     return run;
@@ -148,6 +168,10 @@ export class PrismaCatalogRepository implements CatalogRepository {
         complete: finish.complete,
         finishedAt: finish.finishedAt,
         errorCode: finish.errorCode,
+        durationMs: finish.durationMs,
+        errors: finish.errors,
+        errorCodes: finish.errorCodes,
+        failureKind: finish.failureKind,
         ...finish.counts,
       },
     });
@@ -217,9 +241,19 @@ export class PrismaCatalogRepository implements CatalogRepository {
     syncRunId: string;
     contentHash: string;
     raw: JsonValue;
+    sourceKind: SourceKind;
+    provenance: ItemProvenance | null;
   }): Promise<void> {
+    const { provenance, ...fields } = data;
     await this.db.publicationVersion.create({
-      data: { ...data, raw: data.raw as Prisma.InputJsonValue },
+      data: {
+        ...fields,
+        raw: data.raw as Prisma.InputJsonValue,
+        endpoint: provenance?.endpoint ?? null,
+        apiVersion: provenance?.apiVersion ?? null,
+        fetchedAt: provenance?.fetchedAt ?? null,
+        mapperVersion: provenance?.mapperVersion ?? null,
+      },
     });
   }
 
@@ -363,6 +397,25 @@ export class PrismaCatalogRepository implements CatalogRepository {
       data: { status: 'NOT_CURRENT' },
     });
     return true;
+  }
+
+  async getLatestOriginal(
+    publicationId: string,
+  ): Promise<JsonValue | undefined> {
+    const row = await this.db.publicationVersion.findFirst({
+      where: { publicationId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { raw: true },
+    });
+    return row ? (row.raw as JsonValue) : undefined;
+  }
+
+  async remapPublication(id: string, patch: RemapPatch): Promise<void> {
+    const { normalization, ...fields } = patch;
+    await this.db.publication.update({
+      where: { id },
+      data: { ...fields, ...normalizationData(normalization) },
+    });
   }
 
   async listPublicationsAfter(

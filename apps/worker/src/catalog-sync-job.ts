@@ -1,11 +1,13 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
   FileImportFeed,
+  MAX_SYNC_ATTEMPTS,
+  type ExecuteRequest,
+  type ExecutionOutcome,
   type MatchRunSummary,
-  type PublicationFeed,
-  type SyncRunSummary,
 } from '@dentsupply/catalog';
 import { z } from 'zod';
+import { SyncRetryError, SyncStopError } from './sync-queue.js';
 
 /** Queue and job names of the catalog sync (task 06a). */
 export const CATALOG_QUEUE = 'catalog';
@@ -21,9 +23,10 @@ export const catalogSyncPayloadSchema = z.object({
 export type CatalogSyncPayload = z.infer<typeof catalogSyncPayloadSchema>;
 
 /**
- * Full reconciliation of a private integration (no import file): requested
- * when a subscription starts again (HU-040) and, from 7c/7d on, by the
- * connectors themselves. A job with a `file` is a FILE_IMPORT run as before.
+ * Full reconciliation of a source through its connector (no import file):
+ * requested by the scheduler (HU-030), when a subscription starts again
+ * (HU-040) and by the connectors themselves. A job with a `file` is a
+ * FILE_IMPORT run as before.
  */
 export const catalogReconciliationPayloadSchema = z.object({
   sourceId: z.uuid(),
@@ -34,13 +37,6 @@ export const catalogReconciliationPayloadSchema = z.object({
 export type CatalogReconciliationPayload = z.infer<
   typeof catalogReconciliationPayloadSchema
 >;
-
-/** Result of a reconciliation that no connector can run yet. */
-export interface ReconciliationSkipped {
-  status: 'SKIPPED';
-  sourceId: string;
-  reason: 'NO_CONNECTOR';
-}
 
 export class InvalidImportPathError extends Error {
   constructor() {
@@ -66,23 +62,21 @@ export function resolveImportFile(importDir: string, file: string): string {
   return target;
 }
 
+/** Which attempt of the job this is (BullMQ `attemptsMade + 1`, `opts.attempts`). */
+export interface JobAttempt {
+  attempt: number;
+  maxAttempts: number;
+}
+
 export interface CatalogSyncJobDeps {
   importDir: string;
-  runSync(sourceId: string, feed: PublicationFeed): Promise<SyncRunSummary>;
+  /** One attempt of a sync (SyncExecutor.execute). */
+  execute(request: ExecuteRequest): Promise<ExecutionOutcome>;
   /**
-   * Matching of the source after a successful sync (HU-026). Idempotent, so a
-   * retry of the job after a matching failure is safe.
+   * Matching of the source after a sync (HU-026). Idempotent, so a retry of
+   * the job after a matching failure is safe.
    */
   runMatch?(sourceId: string): Promise<unknown>;
-  /**
-   * Full reconciliation of a private integration through its connector. The
-   * connectors arrive with 7c (Shopify) and 7d (WooCommerce); until then the
-   * worker has none and reports the run as skipped.
-   */
-  reconcileSource?(
-    sourceId: string,
-    reason: string,
-  ): Promise<SyncRunSummary | ReconciliationSkipped>;
 }
 
 export const catalogMatchPayloadSchema = z.object({
@@ -103,48 +97,52 @@ export async function handleCatalogMatchJob(
   return deps.runMatch(payload.sourceId ? { sourceId: payload.sourceId } : {});
 }
 
-/** Pure handler of the `catalog.sync-run` job: validates, then runs the sync. */
+const FIRST_ATTEMPT: JobAttempt = {
+  attempt: 1,
+  maxAttempts: MAX_SYNC_ATTEMPTS,
+};
+
+/**
+ * Pure handler of the `catalog.sync-run` job (HU-036): validates, runs one
+ * attempt and turns its outcome into what the queue must do. A transient
+ * failure with attempts left throws `SyncRetryError` (BullMQ retries with the
+ * backoff strategy); a permanent, unknown or exhausted failure throws
+ * `SyncStopError` (never retried). Completed, partial and skipped syncs are
+ * not errors.
+ */
 export async function handleCatalogSyncJob(
   data: unknown,
   deps: CatalogSyncJobDeps,
-): Promise<SyncRunSummary | ReconciliationSkipped> {
+  job: JobAttempt = FIRST_ATTEMPT,
+): Promise<ExecutionOutcome> {
   const hasFile = typeof data === 'object' && data !== null && 'file' in data;
-  if (!hasFile) return handleReconciliation(data, deps);
-  const payload = catalogSyncPayloadSchema.parse(data);
-  const path = resolveImportFile(deps.importDir, payload.file);
-  const summary = await deps.runSync(
-    payload.sourceId,
-    new FileImportFeed(path),
-  );
-  if (summary.status === 'FAILED') {
-    // Surface the failure to the queue (retried with backoff; runs are idempotent).
-    throw new Error(
-      `Sync run ${summary.runId} failed: ${summary.errorCode ?? 'unknown'}`,
-    );
-  }
-  // The source changed (new or updated publications): classify them.
-  await deps.runMatch?.(payload.sourceId);
-  return summary;
-}
+  const request: ExecuteRequest = hasFile
+    ? (() => {
+        const payload = catalogSyncPayloadSchema.parse(data);
+        const path = resolveImportFile(deps.importDir, payload.file);
+        return {
+          sourceId: payload.sourceId,
+          feed: new FileImportFeed(path),
+          ...job,
+        };
+      })()
+    : {
+        sourceId: catalogReconciliationPayloadSchema.parse(data).sourceId,
+        ...job,
+      };
 
-async function handleReconciliation(
-  data: unknown,
-  deps: CatalogSyncJobDeps,
-): Promise<SyncRunSummary | ReconciliationSkipped> {
-  const payload = catalogReconciliationPayloadSchema.parse(data);
-  if (!deps.reconcileSource) {
-    return {
-      status: 'SKIPPED',
-      sourceId: payload.sourceId,
-      reason: 'NO_CONNECTOR',
-    };
+  const outcome = await deps.execute(request);
+  switch (outcome.status) {
+    case 'RETRY':
+      throw new SyncRetryError(outcome.failure, outcome.summary.runId);
+    case 'FAILED':
+      throw new SyncStopError(outcome.failure, outcome.summary.runId);
+    case 'SKIPPED':
+      return outcome;
+    case 'COMPLETED':
+    case 'PARTIAL':
+      // The source changed (new or updated publications): classify them.
+      await deps.runMatch?.(request.sourceId);
+      return outcome;
   }
-  const result = await deps.reconcileSource(payload.sourceId, payload.reason);
-  if (result.status === 'FAILED') {
-    throw new Error(
-      `Reconciliation of ${payload.sourceId} failed: ${'errorCode' in result ? (result.errorCode ?? 'unknown') : 'unknown'}`,
-    );
-  }
-  if (result.status !== 'SKIPPED') await deps.runMatch?.(payload.sourceId);
-  return result;
 }

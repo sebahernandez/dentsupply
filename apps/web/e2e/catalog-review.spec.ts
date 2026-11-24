@@ -180,7 +180,14 @@ test.describe('HU-029 detalle de una publicación', () => {
     const offer = page.getByTestId('offer');
     await expect(offer).toContainText('12990 CLP');
     await expect(offer).toContainText('IVA incluido');
-    await expect(offer).toContainText('En stock (25)');
+    // Seeded stock 25 in a FILE_IMPORT source: declared in stock, with the
+    // exact quantity (staff only) and REPORTED for professionals.
+    await expect(offer).toContainText('Disponibilidad declarada');
+    await expect(offer).toContainText('En stock');
+    await expect(offer).toContainText('Cantidad: 25');
+    await expect(offer).toContainText('Disponible según el proveedor');
+    await expect(page.getByTestId('price-history')).toHaveCount(0);
+    await expect(page.getByTestId('provenance').first()).toBeVisible();
     await expect(offer).toContainText(
       'Despacho por confirmar con el proveedor',
     );

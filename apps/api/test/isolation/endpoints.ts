@@ -309,6 +309,50 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     }),
     adminStatus: 201,
   },
+  // --- sources registry (PLATFORM_ADMIN, HU-030) ---
+  {
+    route: 'GET /platform/sources',
+    kind: 'platform-admin',
+    path: () => '/platform/sources',
+  },
+  {
+    route: 'POST /platform/sources',
+    kind: 'platform-admin',
+    path: () => '/platform/sources',
+    body: (ids) => ({
+      supplierId: ids.supplierId,
+      name: 'Sitio público nuevo',
+      kind: 'PUBLIC',
+      domain: 'https://sitio-nuevo.example.test',
+    }),
+    adminStatus: 201,
+  },
+  {
+    route: 'GET /platform/sources/:sourceId',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/sources/${ids.sourceId}`,
+  },
+  {
+    route: 'POST /platform/sources/:sourceId/activate',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/sources/${ids.publicSourceId}/activate`,
+    body: () => ({
+      basis: 'WRITTEN_PERMISSION',
+      reference: 'Carta firmada por el proveedor, 2026-11-20',
+    }),
+  },
+  {
+    route: 'POST /platform/sources/:sourceId/pause',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/sources/${ids.pauseSourceId}/pause`,
+    body: () => ({ reason: 'Mantenimiento de la tienda' }),
+  },
+  {
+    route: 'POST /platform/sources/:sourceId/resume',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/sources/${ids.resumeSourceId}/resume`,
+    body: () => ({ reason: 'Terminó el mantenimiento' }),
+  },
   // --- supplier panel (tenant: Supplier Alfa, HU-040/HU-041) ---
   {
     route: 'GET /suppliers/:supplierId/subscription',

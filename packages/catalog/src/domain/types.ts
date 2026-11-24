@@ -23,7 +23,9 @@ export type MatchReviewReason = 'IDENTIFIER_CONFLICT' | 'TIE';
 export type ReviewReason =
   NeedsReviewReason | MatchReviewReason | 'USER_REPORTED';
 export type TaxStatus = 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
-export type StockState = 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+/** Availability as the source declares it (HU-035 derives the presentation). */
+export type StockState = 'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | 'UNKNOWN';
+export type PermissionBasis = 'WRITTEN_PERMISSION' | 'TERMS_AND_ROBOTS';
 
 /**
  * One publication as delivered by a feed. The structured fields are what the
@@ -48,7 +50,26 @@ export interface FeedItem {
   gtin?: string | null;
   /** Manufacturer part code as declared by the source. */
   manufacturerCode?: string | null;
+  /**
+   * Explicit availability and quantity, when the connector reads them
+   * separately (Shopify, WooCommerce). They take precedence over `stock`.
+   */
+  stockAvailability?: 'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | null;
+  stockQuantity?: string | number | null;
+  /** The source tracks inventory for this item (its quantity is verifiable). */
+  inventoryTracked?: boolean;
+  /** Where and how the item was obtained (HU-037); set by the mapping step. */
+  provenance?: ItemProvenance;
   raw: JsonValue;
+}
+
+/** Technical origin of an original (HU-037). Never carries credentials. */
+export interface ItemProvenance {
+  /** Endpoint or URL queried, without credentials or query secrets. */
+  endpoint: string | null;
+  apiVersion: string | null;
+  fetchedAt: Date;
+  mapperVersion: string;
 }
 
 export interface SourceInfo {
@@ -58,4 +79,8 @@ export interface SourceInfo {
   isPrivateIntegration: boolean;
   supplierId: string;
   supplierStatus: SupplierStatus;
+  /** Lifecycle state (HU-030). */
+  status: SourceStatus;
+  /** Normalized https host, when the source has one. */
+  domain: string | null;
 }

@@ -1,5 +1,8 @@
 import { readFile, stat } from 'node:fs/promises';
-import type { FeedStream, PublicationFeed } from '../application/ports.js';
+import { basename } from 'node:path';
+import { MappedFeed } from '../application/mapped-feed.js';
+import type { RawFeed, RawFeedStream } from '../application/ports.js';
+import type { ConnectorMapper, RawRecord } from '../domain/mapper.js';
 import type {
   FeedItem,
   JsonValue,
@@ -35,8 +38,8 @@ const text = (value: JsonValue | undefined): string | null => {
  *
  * Recognized keys: id, sku, url, title, brand, price, currency,
  * priceIncludesTax (true | false | absent), stock, shipping, gtin,
- * manufacturerCode. Any other key
- * (for example `description`) is preserved in `raw` only.
+ * manufacturerCode, inventoryTracked. Any other key (for example
+ * `description`) is preserved in `raw` only.
  */
 export function mapFileItem(raw: JsonValue): FeedItem {
   const record = asRecord(raw) ?? {};
@@ -45,6 +48,7 @@ export function mapFileItem(raw: JsonValue): FeedItem {
   const tax = record.priceIncludesTax;
   const taxStatus: TaxStatus =
     tax === true ? 'INCLUDED' : tax === false ? 'EXCLUDED' : 'UNKNOWN';
+  const tracked = record.inventoryTracked;
   return {
     externalId: text(record.id),
     sku: text(record.sku),
@@ -64,19 +68,24 @@ export function mapFileItem(raw: JsonValue): FeedItem {
     shipping: text(record.shipping),
     gtin: text(record.gtin),
     manufacturerCode: text(record.manufacturerCode),
+    ...(typeof tracked === 'boolean' ? { inventoryTracked: tracked } : {}),
     raw,
   };
 }
 
-/**
- * FILE_IMPORT connector: reads a JSON file that is either an array of items or
- * `{ "complete": boolean, "items": [...] }`. A bare array counts as complete.
- * An unreadable or malformed file throws, which fails the run.
- */
-export class FileImportFeed implements PublicationFeed {
+/** The FILE_IMPORT mapper (HU-037). Bump the version when its mapping changes. */
+export const fileImportMapper: ConnectorMapper = {
+  kind: 'FILE_IMPORT',
+  version: 'file-import@1',
+  resources: ['products'],
+  map: mapFileItem,
+};
+
+/** FILE_IMPORT originals: the objects of an import file, untouched. */
+export class FileRawFeed implements RawFeed {
   constructor(private readonly path: string) {}
 
-  async open(source: SourceInfo): Promise<FeedStream> {
+  async open(source: SourceInfo): Promise<RawFeedStream> {
     if (source.kind !== 'FILE_IMPORT') {
       throw new FeedError(`FileImportFeed cannot read a ${source.kind} source`);
     }
@@ -111,13 +120,32 @@ export class FileImportFeed implements PublicationFeed {
       }
       complete = record.complete !== false;
     }
+    const endpoint = `file:${basename(this.path)}`;
+    const fetchedAt = new Date();
     return {
       complete,
       async *batches() {
         for (let i = 0; i < items.length; i += BATCH) {
-          yield items.slice(i, i + BATCH).map(mapFileItem);
+          yield items.slice(i, i + BATCH).map((payload): RawRecord => ({
+            payload,
+            endpoint,
+            apiVersion: null,
+            fetchedAt,
+          }));
         }
       },
     };
+  }
+}
+
+/**
+ * FILE_IMPORT connector: reads a JSON file that is either an array of items or
+ * `{ "complete": boolean, "items": [...] }`. A bare array counts as complete.
+ * An unreadable or malformed file throws, which fails the run. The objects are
+ * stored as they are (HU-037) and mapped by `fileImportMapper`.
+ */
+export class FileImportFeed extends MappedFeed {
+  constructor(path: string, mapper: ConnectorMapper = fileImportMapper) {
+    super(new FileRawFeed(path), mapper);
   }
 }

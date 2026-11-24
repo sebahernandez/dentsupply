@@ -45,6 +45,10 @@ export interface RawItem {
   priceIncludesTax?: boolean | null;
   stock?: string | number | null;
   shipping?: string | null;
+  /** Explicit connector fields (Shopify, WooCommerce). */
+  stockAvailability?: 'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | null;
+  stockQuantity?: string | number | null;
+  inventoryTracked?: boolean;
 }
 
 /** Builds a feed item the way the FILE_IMPORT connector maps a file record. */
@@ -67,6 +71,15 @@ export function feedItem(raw: RawItem): FeedItem {
     shipping: raw.shipping ?? null,
     gtin: raw.gtin ?? null,
     manufacturerCode: raw.manufacturerCode ?? null,
+    ...(raw.stockAvailability !== undefined
+      ? { stockAvailability: raw.stockAvailability }
+      : {}),
+    ...(raw.stockQuantity !== undefined
+      ? { stockQuantity: raw.stockQuantity }
+      : {}),
+    ...(raw.inventoryTracked !== undefined
+      ? { inventoryTracked: raw.inventoryTracked }
+      : {}),
     raw: { id: raw.id, title: raw.title },
   };
 }
@@ -108,12 +121,18 @@ export class CatalogSeeder {
     name: string,
     kind: 'ASSOCIATE' | 'EXTERNAL',
     supplierName = `Proveedor ${name}`,
+    options: { isPrivateIntegration?: boolean } = {},
   ): Promise<SeededSource> {
     const supplier = await this.prisma.supplier.create({
       data: { name: supplierName, kind },
     });
     const source = await this.prisma.source.create({
-      data: { supplierId: supplier.id, name, kind: 'FILE_IMPORT' },
+      data: {
+        supplierId: supplier.id,
+        name,
+        kind: 'FILE_IMPORT',
+        isPrivateIntegration: options.isPrivateIntegration ?? false,
+      },
     });
     return { supplierId: supplier.id, sourceId: source.id };
   }

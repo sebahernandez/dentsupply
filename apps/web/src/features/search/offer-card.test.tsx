@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import type { SearchOffer } from '@/lib/api/types';
 import { offer } from './fixtures';
 import { OfferCard } from './offer-card';
 
@@ -38,7 +39,9 @@ describe('OfferCard price, stock and shipping', () => {
     expect(screen.getByText('Precio por unidad')).toBeVisible();
     expect(screen.getByText('850 CLP')).toBeVisible();
     expect(screen.getByText('caja · 10 unidades')).toBeVisible();
-    expect(screen.getByText('En stock (12)')).toBeVisible();
+    expect(
+      screen.getByText('Disponible · Confirmado por la tienda del proveedor'),
+    ).toBeVisible();
     expect(screen.getByText('Despacho en 48 horas')).toBeVisible();
   });
 
@@ -46,8 +49,7 @@ describe('OfferCard price, stock and shipping', () => {
     renderOffer({
       price: null,
       taxStatus: 'UNKNOWN',
-      stockState: 'UNKNOWN',
-      stockReported: null,
+      stock: { state: 'UNKNOWN', availability: null },
       shipping: null,
       pricePerUnit: null,
     });
@@ -82,6 +84,98 @@ describe('OfferCard price, stock and shipping', () => {
     expect(screen.getByTestId('stale-note')).toHaveTextContent(
       /última actualización de esta fuente falló/,
     );
+    expect(screen.getByTestId('stale-note')).toHaveTextContent(
+      /Última verificación: /,
+    );
+    expect(screen.getByTestId('offer')).toHaveAttribute('data-stale', 'true');
+    expect(screen.queryByTestId('verified-ago')).not.toBeInTheDocument();
+  });
+
+  it('shows how long ago the price was verified when it is not stale', () => {
+    render(
+      <ul>
+        <OfferCard
+          offer={offer({ verifiedAt: '2026-11-20T12:30:00.000Z' })}
+          canReport={false}
+          now={new Date('2026-11-20T15:30:00.000Z')}
+        />
+      </ul>,
+    );
+    expect(screen.getByTestId('verified-ago')).toHaveTextContent(
+      'Verificado hace 3 horas',
+    );
+    expect(screen.queryByTestId('stale-badge')).not.toBeInTheDocument();
+  });
+
+  it('keeps "Precio por consultar" without a verification claim', () => {
+    renderOffer({ price: null });
+    expect(screen.getByText('Precio por consultar')).toBeVisible();
+    expect(screen.queryByTestId('verified-ago')).not.toBeInTheDocument();
+  });
+});
+
+describe('OfferCard stock states', () => {
+  const cases: [string, SearchOffer['stock'], string][] = [
+    [
+      'confirmado y disponible',
+      { state: 'CONFIRMED', availability: 'AVAILABLE' },
+      'Disponible · Confirmado por la tienda del proveedor',
+    ],
+    [
+      'confirmado y sin stock',
+      { state: 'CONFIRMED', availability: 'OUT_OF_STOCK' },
+      'Sin stock · Confirmado por la tienda del proveedor',
+    ],
+    [
+      'confirmado y bajo pedido',
+      { state: 'CONFIRMED', availability: 'BACKORDER' },
+      'Bajo pedido · Confirmado por la tienda del proveedor',
+    ],
+    [
+      'informado y disponible',
+      { state: 'REPORTED', availability: 'AVAILABLE' },
+      'Disponible según el proveedor',
+    ],
+    [
+      'informado y sin stock',
+      { state: 'REPORTED', availability: 'OUT_OF_STOCK' },
+      'Sin stock según el proveedor',
+    ],
+    [
+      'informado y bajo pedido',
+      { state: 'REPORTED', availability: 'BACKORDER' },
+      'Bajo pedido según el proveedor',
+    ],
+    [
+      'desconocido',
+      { state: 'UNKNOWN', availability: null },
+      'Stock desconocido',
+    ],
+  ];
+
+  it.each(cases)('muestra el stock %s', (_name, stock, text) => {
+    renderOffer({ stock });
+    expect(screen.getByText(text)).toBeVisible();
+  });
+
+  it('un stock desactualizado nunca se lee como disponible y trae la fecha', () => {
+    renderOffer({
+      stale: true,
+      stock: { state: 'STALE', availability: 'AVAILABLE' },
+    });
+    const text = screen.getByText(/Stock desactualizado/).textContent ?? '';
+    expect(text).toMatch(/Última verificación: /);
+    expect(text).not.toMatch(/Disponible/);
+  });
+
+  it('nunca muestra una cantidad exacta de stock', () => {
+    // The backend would have had quantity 12 for this offer.
+    const { container } = renderOffer({
+      stock: { state: 'CONFIRMED', availability: 'AVAILABLE' },
+    });
+    const text = container.textContent ?? '';
+    expect(text).not.toMatch(/Cantidad/);
+    expect(text).not.toMatch(/\(12\)/);
   });
 });
 

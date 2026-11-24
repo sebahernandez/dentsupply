@@ -1,5 +1,11 @@
 import { Prisma, type PrismaClient } from '@dentsupply/db';
 import type { VariantAttributeValue } from '../domain/attributes.js';
+import {
+  deriveStockPresentation,
+  isStale,
+  type LatestRun,
+  type StockPresentation,
+} from '../domain/freshness.js';
 import { effectiveNormalization } from '../domain/normalizer.js';
 import { MATCHING_RULES_VERSION } from '../domain/matcher.js';
 import {
@@ -89,11 +95,34 @@ export interface OfferView {
   taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
   /** Stock exactly as the source reported it. */
   stockReported: string | null;
-  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  /** Availability as declared by the source. */
+  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | 'UNKNOWN';
+  /**
+   * Exact quantity. STAFF ONLY (HU-035): the professional-facing search
+   * never carries it.
+   */
+  stockQuantity: string | null;
+  inventoryTracked: boolean;
+  /** The presentation a professional gets (HU-035), without any quantity. */
+  stock: StockPresentation;
+  /** Price (and stock) not verified in 72 hours or after a failed sync. */
+  stale: boolean;
   /** Null = "to confirm with the supplier". */
   shipping: string | null;
   verifiedAt: string;
   validFrom: string;
+}
+
+/** A previous value of the offer (HU-034), newest first. */
+export interface PriceHistoryEntry {
+  price: string | null;
+  currency: string | null;
+  taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  stockReported: string | null;
+  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | 'UNKNOWN';
+  /** Validity period of the value. */
+  validFrom: string;
+  validTo: string;
 }
 
 export interface PublicationReviewDetail {
@@ -127,6 +156,8 @@ export interface PublicationReviewDetail {
   };
   /** The current offer exactly as the source declared it; null if none. */
   offer: OfferView | null;
+  /** Previous values of the offer: only the staff sees them (HU-034). */
+  priceHistory: PriceHistoryEntry[];
   reasons: { code: ReviewReason; label: string }[];
   reports: {
     count: number;
@@ -148,6 +179,14 @@ export interface PublicationReviewDetail {
     contentHash: string;
     createdAt: string;
     raw: JsonValue;
+    /** Technical origin (HU-037); null for versions stored before 7b. */
+    provenance: {
+      sourceKind: string | null;
+      endpoint: string | null;
+      apiVersion: string | null;
+      fetchedAt: string | null;
+      mapperVersion: string | null;
+    };
   }[];
 }
 
@@ -290,10 +329,10 @@ export class ReviewService {
       where: { id: publicationId },
       include: {
         supplier: { select: { name: true } },
-        source: { select: { name: true } },
+        source: { select: { name: true, isPrivateIntegration: true } },
         brand: { select: { slug: true } },
         overrideBrand: { select: { slug: true } },
-        offer: true,
+        offer: { include: { history: { orderBy: { validTo: 'desc' } } } },
         matchState: true,
         reports: { where: { resolvedAt: null }, orderBy: { createdAt: 'asc' } },
         matchLinks: {
@@ -307,6 +346,9 @@ export class ReviewService {
       },
     });
     if (!row) throw new ReviewError('PUBLICATION_NOT_FOUND');
+    const latestRun = await this.latestRun(row.sourceId);
+    const isPrivateIntegration = row.source.isPrivateIntegration;
+    const now = this.clock.now();
     const view = (n: {
       brandId: string | null;
       packType: string | null;
@@ -367,11 +409,32 @@ export class ReviewService {
             taxStatus: row.offer.taxStatus,
             stockReported: row.offer.stockReported,
             stockState: row.offer.stockState,
+            stockQuantity: decimalOut(row.offer.stockQuantity),
+            inventoryTracked: row.offer.inventoryTracked,
+            stock: deriveStockPresentation({
+              stockState: row.offer.stockState,
+              stockQuantity: decimalOut(row.offer.stockQuantity),
+              inventoryTracked: row.offer.inventoryTracked,
+              isPrivateIntegration,
+              verifiedAt: row.offer.verifiedAt,
+              latestRun,
+              now,
+            }),
+            stale: isStale(row.offer.verifiedAt, latestRun, now),
             shipping: row.offer.shipping,
             verifiedAt: row.offer.verifiedAt.toISOString(),
             validFrom: row.offer.validFrom.toISOString(),
           }
         : null,
+      priceHistory: (row.offer?.history ?? []).map((entry) => ({
+        price: decimalOut(entry.price),
+        currency: entry.currency,
+        taxStatus: entry.taxStatus,
+        stockReported: entry.stockReported,
+        stockState: entry.stockState,
+        validFrom: entry.validFrom.toISOString(),
+        validTo: entry.validTo.toISOString(),
+      })),
       reasons: this.reasonsOf(row).map((code) => ({
         code,
         label: REVIEW_REASON_LABELS[code],
@@ -411,8 +474,27 @@ export class ReviewService {
         contentHash: v.contentHash,
         createdAt: v.createdAt.toISOString(),
         raw: v.raw as JsonValue,
+        provenance: {
+          sourceKind: v.sourceKind,
+          endpoint: v.endpoint,
+          apiVersion: v.apiVersion,
+          fetchedAt: v.fetchedAt?.toISOString() ?? null,
+          mapperVersion: v.mapperVersion,
+        },
       })),
     };
+  }
+
+  /** Latest FINISHED sync run of a source (a RUNNING one proves nothing). */
+  private async latestRun(sourceId: string): Promise<LatestRun | undefined> {
+    const run = await this.prisma.syncRun.findFirst({
+      where: { sourceId, status: { not: 'RUNNING' } },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      select: { status: true, startedAt: true },
+    });
+    return run
+      ? { status: run.status as LatestRun['status'], startedAt: run.startedAt }
+      : undefined;
   }
 
   /** Active variants a reviewer can pick, optionally filtered by key/line. */

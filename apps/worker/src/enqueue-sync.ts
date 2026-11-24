@@ -6,6 +6,7 @@ import {
   CATALOG_SYNC_JOB,
   catalogSyncPayloadSchema,
 } from './catalog-sync-job.js';
+import { SYNC_JOB_OPTIONS } from './sync-queue.js';
 
 // Usage: pnpm --filter @dentsupply/worker catalog:enqueue --source <id> --file items.json
 const { values } = parseArgs({
@@ -30,12 +31,7 @@ const connection = new Redis(
   },
 );
 const queue = new Queue(CATALOG_QUEUE, { connection });
-const job = await queue.add(CATALOG_SYNC_JOB, payload.data, {
-  attempts: 3,
-  backoff: { type: 'exponential', delay: 30_000 },
-  removeOnComplete: 100,
-  removeOnFail: 500,
-});
+const job = await queue.add(CATALOG_SYNC_JOB, payload.data, SYNC_JOB_OPTIONS);
 process.stdout.write(
   `${JSON.stringify({ queued: job.id, ...payload.data })}\n`,
 );

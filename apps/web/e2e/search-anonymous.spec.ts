@@ -6,7 +6,16 @@ import {
   signedInUser,
 } from './support/app';
 import { clearSpecialty } from './support/db';
-import { expect, runSearch, shown, test } from './support/search';
+import {
+  expect,
+  expectNoQuantityShown,
+  expectNoStockQuantityInJson,
+  offerTitled,
+  runSearch,
+  runSearchCapturing,
+  shown,
+  test,
+} from './support/search';
 import type { Page } from '@playwright/test';
 
 // HU-001 anonymous trial and HU-002 continuity after sign-up.
@@ -30,8 +39,11 @@ test.describe('HU-001 prueba anónima', () => {
       'Te quedan 2 de 2 búsquedas gratuitas.',
     );
 
-    await runSearch(page, SEARCH.ionoseal);
+    const body = await runSearchCapturing(page, SEARCH.ionoseal);
+    expectNoStockQuantityInJson(body);
     await expect(page).toHaveURL(/\/search\?q=Ionoseal$/);
+    // Visitors never see an exact quantity either (HU-035).
+    await expectNoQuantityShown(offerTitled(page, SEARCH.exactTitle));
     await expect(shown(page, 'result-count')).toContainText('1 resultado');
     await expect(shown(page, 'quota')).toHaveText(
       'Te queda 1 de 2 búsquedas gratuitas.',

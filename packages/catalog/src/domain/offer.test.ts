@@ -235,22 +235,81 @@ describe('Impuestos, stock y despacho según la fuente', () => {
   });
 
   it.each([
-    [null, null, 'UNKNOWN'],
-    [12, '12', 'IN_STOCK'],
-    [0, '0', 'OUT_OF_STOCK'],
-    ['25', '25', 'IN_STOCK'],
-    ['0', '0', 'OUT_OF_STOCK'],
-    [true, 'true', 'IN_STOCK'],
-    [false, 'false', 'OUT_OF_STOCK'],
-    ['  Disponible ', 'Disponible', 'IN_STOCK'],
-    ['agotado', 'agotado', 'OUT_OF_STOCK'],
-    ['pocas unidades', 'pocas unidades', 'UNKNOWN'],
-    ['', null, 'UNKNOWN'],
-  ])('stock %s se conserva como se informó', (value, reported, state) => {
-    expect(parseStock(value as FeedItem['stock'])).toEqual({
-      stockReported: reported,
-      stockState: state,
+    [null, null, 'UNKNOWN', null],
+    [12, '12', 'IN_STOCK', '12'],
+    [0, '0', 'OUT_OF_STOCK', '0'],
+    [-3, '-3', 'OUT_OF_STOCK', '-3'],
+    ['25', '25', 'IN_STOCK', '25'],
+    ['12.5', '12.5', 'IN_STOCK', '12.5'],
+    ['0', '0', 'OUT_OF_STOCK', '0'],
+    [true, 'true', 'IN_STOCK', null],
+    [false, 'false', 'OUT_OF_STOCK', null],
+    ['  Disponible ', 'Disponible', 'IN_STOCK', null],
+    ['agotado', 'agotado', 'OUT_OF_STOCK', null],
+    ['onbackorder', 'onbackorder', 'BACKORDER', null],
+    ['Bajo pedido', 'Bajo pedido', 'BACKORDER', null],
+    ['pocas unidades', 'pocas unidades', 'UNKNOWN', null],
+    ['', null, 'UNKNOWN', null],
+  ])(
+    'stock %s se conserva como se informó',
+    (value, reported, state, quantity) => {
+      expect(parseStock(value as FeedItem['stock'])).toEqual({
+        stockReported: reported,
+        stockState: state,
+        stockQuantity: quantity,
+      });
+    },
+  );
+
+  it('una cantidad con demasiados dígitos no se guarda pero conserva la disponibilidad', () => {
+    const parsed = parseStock('1' + '0'.repeat(30));
+    expect(parsed.stockState).toBe('IN_STOCK');
+    expect(parsed.stockQuantity).toBeNull();
+  });
+
+  it('la disponibilidad y la cantidad explícitas de un conector prevalecen', () => {
+    const values = offerValuesFromItem(
+      item({
+        stock: 'sin dato',
+        stockAvailability: 'IN_STOCK',
+        stockQuantity: 8,
+        inventoryTracked: true,
+      }),
+    );
+    expect(values).toMatchObject({
+      stockState: 'IN_STOCK',
+      stockQuantity: '8',
+      inventoryTracked: true,
     });
+  });
+
+  it('una cantidad cero con disponibilidad declarada igual es sin stock', () => {
+    const values = offerValuesFromItem(
+      item({
+        stockAvailability: 'IN_STOCK',
+        stockQuantity: 0,
+        inventoryTracked: true,
+      }),
+    );
+    expect(values.stockState).toBe('OUT_OF_STOCK');
+  });
+
+  it('la disponibilidad por pedido se conserva aunque la cantidad sea cero', () => {
+    const values = offerValuesFromItem(
+      item({ stockAvailability: 'BACKORDER', stockQuantity: 0 }),
+    );
+    expect(values.stockState).toBe('BACKORDER');
+  });
+
+  it('el seguimiento de inventario se deduce de una cantidad numérica salvo que el conector lo diga', () => {
+    expect(offerValuesFromItem(item({ stock: 4 })).inventoryTracked).toBe(true);
+    expect(
+      offerValuesFromItem(item({ stock: 'Disponible' })).inventoryTracked,
+    ).toBe(false);
+    expect(
+      offerValuesFromItem(item({ stock: 4, inventoryTracked: false }))
+        .inventoryTracked,
+    ).toBe(false);
   });
 });
 
@@ -267,6 +326,7 @@ describe('Historial de la oferta: qué cambia', () => {
     ['moneda', { currency: 'USD' }],
     ['impuestos', { taxStatus: 'INCLUDED' as const }],
     ['stock', { stockReported: '0', stockState: 'OUT_OF_STOCK' as const }],
+    ['cantidad', { stockQuantity: '9' }],
   ])('un cambio de %s se registra', (_name, change) => {
     expect(offerValuesChanged(base, { ...base, ...change })).toBe(true);
   });

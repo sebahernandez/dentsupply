@@ -251,7 +251,7 @@ describe('HU-024 Sincronización fallida o parcial', () => {
     );
   });
 
-  it('cada lote es atómico: un lote que falla no deja datos a medias', async () => {
+  it('cada lote es atómico: el ítem que falla se aísla y el resto del lote se guarda', async () => {
     const poison = fileItem({ id: 'poison', title: 'Bad \u0000 x 10' });
     const batched = createHarness(2);
     try {
@@ -264,10 +264,16 @@ describe('HU-024 Sincronización fallida o parcial', () => {
           poison,
         ]),
       );
-      expect(summary.status).toBe('FAILED');
+      // The poison item cannot be stored: it is recorded with its code and the
+      // others of its batch are saved one by one (HU-036).
+      expect(summary).toMatchObject({
+        status: 'COMPLETED',
+        errors: 1,
+        errorCodes: { ITEM_PROCESSING_FAILED: 1 },
+      });
       const ids = (await publications()).map((p) => p.externalId);
-      // First batch (n1, n2) committed; the second (n3, poison) rolled back whole.
-      expect(ids).toEqual(['a', 'b', 'c', 'n1', 'n2']);
+      expect(ids).toEqual(['a', 'b', 'c', 'n1', 'n2', 'n3']);
+      // With an item error nothing is declared missing, so a, b and c stay.
       expect((await publications()).every((p) => p.status === 'ACTIVE')).toBe(
         true,
       );

@@ -29,6 +29,7 @@ import { NormalizationSummary } from './normalization-summary';
 import { OfferSummary } from './offer-summary';
 import { ReasonBadges } from './reason-badges';
 import { ReviewGate } from './review-gate';
+import { PriceHistory } from './price-history-view';
 import { VersionsList } from './versions-view';
 
 const IDLE: FormState = { pending: false, fieldErrors: {} };
@@ -371,6 +372,13 @@ function DetailView({
         description="Tal como la declara la fuente: nada se supone, convierte ni suma."
       >
         <OfferSummary offer={detail.offer} />
+      </SectionCard>
+
+      <SectionCard
+        title="Historial de precios"
+        description="Valores anteriores de la oferta, del más reciente al más antiguo. Solo el equipo lo ve."
+      >
+        <PriceHistory entries={detail.priceHistory} />
       </SectionCard>
 
       <SectionCard

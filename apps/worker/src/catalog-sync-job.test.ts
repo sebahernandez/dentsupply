@@ -1,6 +1,11 @@
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { SyncRunSummary } from '@dentsupply/catalog';
+import type {
+  ClassifiedFailure,
+  ExecutionOutcome,
+  SyncRunSummary,
+} from '@dentsupply/catalog';
+import { SyncRetryError, SyncStopError } from './sync-queue.js';
 import {
   InvalidImportPathError,
   handleCatalogMatchJob,
@@ -9,22 +14,42 @@ import {
 } from './catalog-sync-job.js';
 
 const SOURCE = '3f1c1f3e-8c4e-4d5b-9d0e-0a1b2c3d4e5f';
+
+const counts = {
+  itemsSeen: 0,
+  created: 0,
+  updated: 0,
+  unchanged: 0,
+  invalid: 0,
+  versions: 0,
+  missing: 0,
+};
+
+const failure = (kind: ClassifiedFailure['kind'], code = 'HTTP_503') =>
+  ({
+    code,
+    kind,
+    reason: kind === 'PERMANENT' ? 'AUTH_REJECTED' : null,
+    retryAfterMs: null,
+    httpStatus: null,
+  }) satisfies ClassifiedFailure;
+
 const summary = (status: SyncRunSummary['status']): SyncRunSummary => ({
   runId: 'r1',
   sourceId: SOURCE,
   status,
   complete: status === 'COMPLETED',
-  counts: {
-    itemsSeen: 0,
-    created: 0,
-    updated: 0,
-    unchanged: 0,
-    invalid: 0,
-    versions: 0,
-    missing: 0,
-  },
+  counts,
   errorCode: status === 'FAILED' ? 'FeedError' : null,
+  attempt: 1,
+  durationMs: 0,
+  errors: 0,
+  errorCodes: {},
+  failure: null,
 });
+
+const completed = (status: 'COMPLETED' | 'PARTIAL' = 'COMPLETED') =>
+  ({ status, summary: summary(status) }) satisfies ExecutionOutcome;
 
 describe('resolveImportFile', () => {
   it('resuelve archivos dentro del directorio de importación', () => {
@@ -52,33 +77,88 @@ describe('resolveImportFile', () => {
 
 describe('handleCatalogSyncJob', () => {
   it('ejecuta la sincronización de la fuente con el archivo indicado', async () => {
-    const runSync = vi.fn().mockResolvedValue(summary('COMPLETED'));
+    const execute = vi.fn().mockResolvedValue(completed());
     const result = await handleCatalogSyncJob(
       { sourceId: SOURCE, file: 'items.json' },
-      { importDir: '/data/imports', runSync },
+      { importDir: '/data/imports', execute },
     );
     expect(result.status).toBe('COMPLETED');
-    expect(runSync).toHaveBeenCalledWith(SOURCE, expect.anything());
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceId: SOURCE,
+        feed: expect.anything(),
+        attempt: 1,
+        maxAttempts: 5,
+      }),
+    );
   });
 
   it('una corrida parcial no es un error del job', async () => {
-    const runSync = vi.fn().mockResolvedValue(summary('PARTIAL'));
+    const execute = vi.fn().mockResolvedValue(completed('PARTIAL'));
     await expect(
       handleCatalogSyncJob(
         { sourceId: SOURCE, file: 'items.json' },
-        { importDir: '/d', runSync },
+        { importDir: '/d', execute },
       ),
     ).resolves.toMatchObject({ status: 'PARTIAL' });
   });
 
-  it('una corrida fallida hace fallar el job para que se reintente', async () => {
-    const runSync = vi.fn().mockResolvedValue(summary('FAILED'));
+  it('pasa el número de intento del job al ejecutor', async () => {
+    const execute = vi.fn().mockResolvedValue(completed());
+    await handleCatalogSyncJob(
+      { sourceId: SOURCE, file: 'items.json' },
+      { importDir: '/d', execute },
+      { attempt: 3, maxAttempts: 5 },
+    );
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ attempt: 3, maxAttempts: 5 }),
+    );
+  });
+
+  it('un error transitorio con intentos pendientes hace que la cola reintente', async () => {
+    const execute = vi.fn().mockResolvedValue({
+      status: 'RETRY',
+      summary: summary('FAILED'),
+      failure: failure('TRANSIENT'),
+    } satisfies ExecutionOutcome);
     await expect(
       handleCatalogSyncJob(
         { sourceId: SOURCE, file: 'items.json' },
-        { importDir: '/d', runSync },
+        { importDir: '/d', execute },
       ),
-    ).rejects.toThrow(/failed: FeedError/);
+    ).rejects.toBeInstanceOf(SyncRetryError);
+  });
+
+  it('un error permanente o agotado no se reintenta', async () => {
+    const execute = vi.fn().mockResolvedValue({
+      status: 'FAILED',
+      summary: summary('FAILED'),
+      failure: failure('PERMANENT', 'HTTP_401'),
+      exhausted: false,
+      sourceStatus: 'REVOKED',
+    } satisfies ExecutionOutcome);
+    await expect(
+      handleCatalogSyncJob(
+        { sourceId: SOURCE, file: 'items.json' },
+        { importDir: '/d', execute },
+      ),
+    ).rejects.toBeInstanceOf(SyncStopError);
+  });
+
+  it('una sincronización omitida no es un error del job ni ejecuta el matching', async () => {
+    const execute = vi.fn().mockResolvedValue({
+      status: 'SKIPPED',
+      sourceId: SOURCE,
+      reason: 'SOURCE_PAUSED',
+    } satisfies ExecutionOutcome);
+    const runMatch = vi.fn();
+    await expect(
+      handleCatalogSyncJob(
+        { sourceId: SOURCE, file: 'items.json' },
+        { importDir: '/d', execute, runMatch },
+      ),
+    ).resolves.toMatchObject({ status: 'SKIPPED', reason: 'SOURCE_PAUSED' });
+    expect(runMatch).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -88,65 +168,69 @@ describe('handleCatalogSyncJob', () => {
     [{ sourceId: SOURCE, file: '' }],
     [null],
   ])('rechaza un payload inválido %j sin ejecutar nada', async (payload) => {
-    const runSync = vi.fn();
+    const execute = vi.fn();
     await expect(
-      handleCatalogSyncJob(payload, { importDir: '/d', runSync }),
+      handleCatalogSyncJob(payload, { importDir: '/d', execute }),
     ).rejects.toThrow();
-    expect(runSync).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('rechaza una ruta fuera del directorio sin ejecutar nada', async () => {
-    const runSync = vi.fn();
+    const execute = vi.fn();
     await expect(
       handleCatalogSyncJob(
         { sourceId: SOURCE, file: '../../etc/passwd' },
-        { importDir: '/d', runSync },
+        { importDir: '/d', execute },
       ),
     ).rejects.toThrow(InvalidImportPathError);
-    expect(runSync).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
   });
 });
 
 describe('handleCatalogSyncJob y el matching', () => {
   it('tras una sincronización exitosa clasifica las publicaciones de esa fuente', async () => {
-    const runSync = vi.fn().mockResolvedValue(summary('COMPLETED'));
+    const execute = vi.fn().mockResolvedValue(completed());
     const runMatch = vi.fn().mockResolvedValue({});
     await handleCatalogSyncJob(
       { sourceId: SOURCE, file: 'items.json' },
-      { importDir: '/d', runSync, runMatch },
+      { importDir: '/d', execute, runMatch },
     );
     expect(runMatch).toHaveBeenCalledWith(SOURCE);
   });
 
   it('también tras una corrida parcial', async () => {
-    const runSync = vi.fn().mockResolvedValue(summary('PARTIAL'));
+    const execute = vi.fn().mockResolvedValue(completed('PARTIAL'));
     const runMatch = vi.fn().mockResolvedValue({});
     await handleCatalogSyncJob(
       { sourceId: SOURCE, file: 'items.json' },
-      { importDir: '/d', runSync, runMatch },
+      { importDir: '/d', execute, runMatch },
     );
     expect(runMatch).toHaveBeenCalledOnce();
   });
 
   it('una sincronización fallida no ejecuta el matching', async () => {
-    const runSync = vi.fn().mockResolvedValue(summary('FAILED'));
+    const execute = vi.fn().mockResolvedValue({
+      status: 'RETRY',
+      summary: summary('FAILED'),
+      failure: failure('TRANSIENT'),
+    } satisfies ExecutionOutcome);
     const runMatch = vi.fn();
     await expect(
       handleCatalogSyncJob(
         { sourceId: SOURCE, file: 'items.json' },
-        { importDir: '/d', runSync, runMatch },
+        { importDir: '/d', execute, runMatch },
       ),
     ).rejects.toThrow();
     expect(runMatch).not.toHaveBeenCalled();
   });
 
   it('un fallo del matching hace fallar el job para que se reintente', async () => {
-    const runSync = vi.fn().mockResolvedValue(summary('COMPLETED'));
+    const execute = vi.fn().mockResolvedValue(completed());
     const runMatch = vi.fn().mockRejectedValue(new Error('db down'));
     await expect(
       handleCatalogSyncJob(
         { sourceId: SOURCE, file: 'items.json' },
-        { importDir: '/d', runSync, runMatch },
+        { importDir: '/d', execute, runMatch },
       ),
     ).rejects.toThrow('db down');
   });
@@ -184,58 +268,46 @@ describe('handleCatalogSyncJob (reconciliación sin archivo)', () => {
   const REQUEST_ID = '8c5a1d2e-0f4b-4c6d-9a7e-1b2c3d4e5f60';
 
   it('sin conector la reconciliación se informa como omitida y no toca nada', async () => {
-    const runSync = vi.fn();
+    const execute = vi.fn().mockResolvedValue({
+      status: 'SKIPPED',
+      sourceId: SOURCE,
+      reason: 'NO_CONNECTOR',
+    } satisfies ExecutionOutcome);
     const result = await handleCatalogSyncJob(
       {
         sourceId: SOURCE,
         reason: 'SUBSCRIPTION_REACTIVATED',
         requestId: REQUEST_ID,
       },
-      { importDir: '/data/imports', runSync },
+      { importDir: '/data/imports', execute },
     );
     expect(result).toEqual({
       status: 'SKIPPED',
       sourceId: SOURCE,
       reason: 'NO_CONNECTOR',
     });
-    expect(runSync).not.toHaveBeenCalled();
+    expect(execute.mock.calls[0]?.[0]).not.toHaveProperty('feed');
   });
 
   it('con conector la ejecuta y luego clasifica la fuente', async () => {
-    const reconcileSource = vi.fn().mockResolvedValue(summary('COMPLETED'));
+    const execute = vi.fn().mockResolvedValue(completed());
     const runMatch = vi.fn().mockResolvedValue(undefined);
     const result = await handleCatalogSyncJob(
       { sourceId: SOURCE, reason: 'SUBSCRIPTION_REACTIVATED' },
-      {
-        importDir: '/data/imports',
-        runSync: vi.fn(),
-        reconcileSource,
-        runMatch,
-      },
+      { importDir: '/data/imports', execute, runMatch },
     );
-    expect(reconcileSource).toHaveBeenCalledWith(
-      SOURCE,
-      'SUBSCRIPTION_REACTIVATED',
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceId: SOURCE }),
     );
     expect(runMatch).toHaveBeenCalledWith(SOURCE);
     expect(result).toMatchObject({ status: 'COMPLETED' });
-  });
-
-  it('una reconciliación fallida hace fallar el job para reintentarla', async () => {
-    const reconcileSource = vi.fn().mockResolvedValue(summary('FAILED'));
-    await expect(
-      handleCatalogSyncJob(
-        { sourceId: SOURCE, reason: 'SUBSCRIPTION_REACTIVATED' },
-        { importDir: '/data/imports', runSync: vi.fn(), reconcileSource },
-      ),
-    ).rejects.toThrow(/failed/);
   });
 
   it('rechaza una carga sin fuente válida', async () => {
     await expect(
       handleCatalogSyncJob(
         { sourceId: 'no-es-uuid', reason: 'x' },
-        { importDir: '/data/imports', runSync: vi.fn() },
+        { importDir: '/data/imports', execute: vi.fn() },
       ),
     ).rejects.toThrow();
   });

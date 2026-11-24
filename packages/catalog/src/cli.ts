@@ -15,6 +15,8 @@ import {
 } from './infrastructure/platform-roles.js';
 import { loadBrandDictionaryFromPath } from './infrastructure/brand-dictionary-file.js';
 import { FileImportFeed } from './infrastructure/file-feed.js';
+import { defaultMapperRegistry } from './infrastructure/mappers.js';
+import { RemapService } from './infrastructure/remap-service.js';
 import { PrismaAuditLog } from './infrastructure/prisma-audit-log.js';
 import { PrismaCatalogStore } from './infrastructure/prisma-catalog-store.js';
 
@@ -26,6 +28,10 @@ const USAGE = `Usage: dentsupply-catalog <command> [options]
                    (creates a supplier and a FILE_IMPORT source; prints their ids)
   run-sync         --source <sourceId> --file <items.json>
   renormalize      [--source <sourceId>]
+  remap            --source <sourceId> [--force]
+                   (re-derives the publications of a source from their latest
+                   stored original with the current mapper; never touches
+                   versions, manual overrides or manual links)
   suspend-supplier --supplier <supplierId>
   load-canonical   [--file data/catalog/canonical.json] [--no-match]
                    (creates/updates categories, products and variants; then re-matches)
@@ -70,6 +76,7 @@ async function main(): Promise<number> {
       'source-name': { type: 'string' },
       private: { type: 'boolean', default: false },
       'no-match': { type: 'boolean', default: false },
+      force: { type: 'boolean', default: false },
       email: { type: 'string' },
       role: { type: 'string' },
     },
@@ -133,6 +140,24 @@ async function main(): Promise<number> {
             values.source ? { sourceId: values.source } : {},
           ),
         );
+        return 0;
+      }
+      case 'remap': {
+        if (!values.source) {
+          process.stderr.write(`${USAGE}\n`);
+          return 1;
+        }
+        const summary = await new RemapService({
+          store,
+          audit,
+          mappers: defaultMapperRegistry(),
+        }).remapSource(values.source, { force: values.force });
+        // Links are re-evaluated afterwards; manual ones are preserved.
+        const matching = await new MatchingService({
+          prisma,
+          audit,
+        }).matchSource(values.source);
+        print({ ...summary, matching });
         return 0;
       }
       case 'suspend-supplier': {

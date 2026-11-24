@@ -204,16 +204,55 @@ export interface NormalizationView {
   contentUnit: BaseUnit | null;
 }
 
+export type TaxStatus = 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+export type DeclaredStockState =
+  'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | 'UNKNOWN';
+
+/**
+ * Stock as presented to professionals: how far it can be trusted and, when it
+ * can, its availability. There is deliberately no quantity here (HU-035).
+ */
+export interface StockView {
+  state: 'CONFIRMED' | 'REPORTED' | 'UNKNOWN' | 'STALE';
+  availability: 'AVAILABLE' | 'OUT_OF_STOCK' | 'BACKORDER' | null;
+}
+
+/** Staff review offer: it may show the exact quantity (staff only). */
 export interface OfferView {
   price: string | null;
   currency: string | null;
   currencyDeclared: string | null;
-  taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  taxStatus: TaxStatus;
+  /** Declared availability. */
+  stockState: DeclaredStockState;
   stockReported: string | null;
-  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  /** Exact quantity as declared. STAFF ONLY. */
+  stockQuantity: string | null;
+  inventoryTracked: boolean;
+  /** The same derived presentation professionals get. */
+  stock: StockView;
+  stale: boolean;
   shipping: string | null;
   verifiedAt: string;
   validFrom: string;
+}
+
+export interface PriceHistoryEntry {
+  price: string | null;
+  currency: string | null;
+  taxStatus: TaxStatus;
+  stockReported: string | null;
+  stockState: DeclaredStockState;
+  validFrom: string;
+  validTo: string;
+}
+
+export interface VersionProvenance {
+  sourceKind: string | null;
+  endpoint: string | null;
+  apiVersion: string | null;
+  fetchedAt: string | null;
+  mapperVersion: string | null;
 }
 
 export interface PublicationReviewDetail {
@@ -266,7 +305,10 @@ export interface PublicationReviewDetail {
     contentHash: string;
     createdAt: string;
     raw: JsonValue;
+    provenance: VersionProvenance;
   }[];
+  /** Previous offer values, newest first. Staff only. */
+  priceHistory: PriceHistoryEntry[];
 }
 
 export interface VariantOption {
@@ -327,7 +369,7 @@ export interface SearchOffer {
   differences: { key: string; label: string }[];
   price: string | null;
   currency: string | null;
-  taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  taxStatus: TaxStatus;
   pricePerUnit: string | null;
   pack: {
     packType: string | null;
@@ -335,10 +377,11 @@ export interface SearchOffer {
     unitType: string | null;
     contentPerUnit: { amount: string; unit: string } | null;
   };
-  stockReported: string | null;
-  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  /** No quantity and no free text about stock, on purpose (HU-035). */
+  stock: StockView;
   shipping: string | null;
   verifiedAt: string | null;
+  /** Price not verified in the last 72 hours or the last sync failed. */
   stale: boolean;
   contact: {
     /** Prefilled text: product name and code only. */

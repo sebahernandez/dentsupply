@@ -4,8 +4,11 @@ import {
   expect,
   offerTitled,
   openDetail,
+  expectNoQuantityShown,
+  expectNoStockQuantityInJson,
   resultGroups,
   runSearch,
+  runSearchCapturing,
   shown,
   test,
 } from './support/search';
@@ -242,6 +245,23 @@ test.describe('HU-004 clasificación visible', () => {
     await expect(offer).toContainText('1599 CLP');
     await expect(offer).toContainText('Despacho en 48 horas');
     await expect(offer.getByTestId('stale-badge')).toHaveCount(0);
+    await expect(offer.getByTestId('verified-ago')).toContainText(
+      /^Verificado hace /,
+    );
+  });
+
+  test('stock shows its trust level and never an exact quantity', async ({
+    page,
+  }) => {
+    await signedInUser(page, 'stock');
+    await page.goto('/search');
+    // Depends on the seed: ion-b2 declares stock 8 in a FILE_IMPORT source
+    // that is not a private integration, so it is REPORTED, not CONFIRMED.
+    const body = await runSearchCapturing(page, SEARCH.ionoseal);
+    expectNoStockQuantityInJson(body);
+    const offer = offerTitled(page, SEARCH.exactTitle);
+    await expect(offer).toContainText('Disponible según el proveedor');
+    await expectNoQuantityShown(offer);
   });
 
   test('unknown price and stock are never estimated', async ({ page }) => {
@@ -270,10 +290,16 @@ test.describe('HU-006 cobertura parcial, errores y trazabilidad', () => {
 
     const late = offerTitled(page, SEARCH.lateTitle);
     await expect(late.getByTestId('stale-badge')).toHaveText('Desactualizado');
-    await expect(late.getByText('Última verificación')).toBeVisible();
+    // Stale stock never reads as available.
+    await expect(late).toContainText('Stock desactualizado');
+    await expect(late).not.toContainText('Disponible');
     await expect(late.getByTestId('stale-note')).toContainText(
-      'la última actualización de esta fuente falló',
+      'Última verificación',
     );
+    await expect(late.getByTestId('stale-note')).toContainText(
+      'última actualización de esta fuente falló',
+    );
+    await expect(late.getByTestId('verified-ago')).toHaveCount(0);
     // The other sources are not marked.
     await expect(
       offerTitled(page, SEARCH.exactTitle).getByTestId('stale-badge'),

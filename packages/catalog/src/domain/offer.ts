@@ -12,7 +12,15 @@ export interface OfferValues {
   currencyDeclared: string | null;
   taxStatus: TaxStatus;
   stockReported: string | null;
+  /** Availability as declared (never a derived presentation state). */
   stockState: StockState;
+  /**
+   * Exact quantity as a decimal string. Staff only: it must never reach a
+   * professional or an anonymous visitor (HU-035).
+   */
+  stockQuantity: string | null;
+  /** The source tracks inventory for this item. */
+  inventoryTracked: boolean;
   /** Declared shipping; null means "to confirm with the supplier". */
   shipping: string | null;
 }
@@ -87,44 +95,120 @@ const OUT_OF_STOCK_WORDS = new Set([
   'no disponible',
   'unavailable',
 ]);
+const BACKORDER_WORDS = new Set([
+  'backorder',
+  'back_order',
+  'back order',
+  'on_backorder',
+  'onbackorder',
+  'on backorder',
+  'preorder',
+  'pre_order',
+  'pre-order',
+  'presale',
+  'bajo pedido',
+  'por encargo',
+]);
 
-/** Stock as reported (verbatim text) and the state that can be read from it. */
-export function parseStock(value: FeedItem['stock']): {
+/** Column capacity of offers.stockQuantity: numeric(24, 6). */
+const MAX_QUANTITY_INTEGER_DIGITS = 18;
+
+export interface ParsedStock {
   stockReported: string | null;
   stockState: StockState;
-} {
-  if (value === null || value === undefined) {
-    return { stockReported: null, stockState: 'UNKNOWN' };
-  }
+  /** Exact quantity (decimal string) when the declaration is a number. */
+  stockQuantity: string | null;
+}
+
+const NO_STOCK: ParsedStock = {
+  stockReported: null,
+  stockState: 'UNKNOWN',
+  stockQuantity: null,
+};
+
+function quantityOf(text: string): ParsedStock {
+  const quantity = new D(text);
+  const fits =
+    quantity.decimalPlaces() <= 6 &&
+    quantity.abs().floor().toFixed().length <= MAX_QUANTITY_INTEGER_DIGITS;
+  return {
+    stockReported: text,
+    // Zero or negative is "sin stock", never a negative quantity (HU-035).
+    stockState: quantity.gt(0) ? 'IN_STOCK' : 'OUT_OF_STOCK',
+    stockQuantity: fits ? decimalToString(quantity) : null,
+  };
+}
+
+/**
+ * Stock as reported (verbatim text) and what can be read from it: the
+ * availability, and the exact quantity when the declaration is a number.
+ */
+export function parseStock(value: FeedItem['stock']): ParsedStock {
+  if (value === null || value === undefined) return NO_STOCK;
   if (typeof value === 'boolean') {
     return {
       stockReported: String(value),
       stockState: value ? 'IN_STOCK' : 'OUT_OF_STOCK',
+      stockQuantity: null,
     };
   }
   if (typeof value === 'number') {
-    if (!Number.isFinite(value))
-      return { stockReported: null, stockState: 'UNKNOWN' };
-    return {
-      stockReported: String(value),
-      stockState: value > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
-    };
+    return Number.isFinite(value)
+      ? quantityOf(new D(value).toFixed())
+      : NO_STOCK;
   }
   const text = value.trim();
-  if (text === '') return { stockReported: null, stockState: 'UNKNOWN' };
-  if (/^-?\d+$/.test(text)) {
-    return {
-      stockReported: text,
-      stockState: Number(text) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
-    };
-  }
+  if (text === '') return NO_STOCK;
+  if (/^-?\d+(\.\d+)?$/.test(text)) return quantityOf(text);
   const lowered = text.toLowerCase();
-  if (IN_STOCK_WORDS.has(lowered))
-    return { stockReported: text, stockState: 'IN_STOCK' };
-  if (OUT_OF_STOCK_WORDS.has(lowered)) {
-    return { stockReported: text, stockState: 'OUT_OF_STOCK' };
+  const word = (stockState: StockState): ParsedStock => ({
+    stockReported: text,
+    stockState,
+    stockQuantity: null,
+  });
+  if (IN_STOCK_WORDS.has(lowered)) return word('IN_STOCK');
+  if (OUT_OF_STOCK_WORDS.has(lowered)) return word('OUT_OF_STOCK');
+  if (BACKORDER_WORDS.has(lowered)) return word('BACKORDER');
+  return word('UNKNOWN');
+}
+
+/**
+ * Stock of a feed item: explicit availability/quantity (read separately by a
+ * connector) win over the free `stock` declaration.
+ */
+export function stockFromItem(
+  item: Pick<
+    FeedItem,
+    'stock' | 'stockAvailability' | 'stockQuantity' | 'inventoryTracked'
+  >,
+): ParsedStock & { inventoryTracked: boolean } {
+  const explicitQuantity =
+    item.stockQuantity !== undefined && item.stockQuantity !== null
+      ? parseStock(item.stockQuantity)
+      : null;
+  const base =
+    explicitQuantity && explicitQuantity.stockQuantity !== null
+      ? explicitQuantity
+      : parseStock(item.stock);
+  let stockState = base.stockState;
+  if (item.stockAvailability) {
+    stockState = item.stockAvailability;
+    // A tracked quantity of zero or less is out of stock unless the item can
+    // be ordered anyway.
+    if (
+      base.stockQuantity !== null &&
+      new D(base.stockQuantity).lte(0) &&
+      stockState === 'IN_STOCK'
+    ) {
+      stockState = 'OUT_OF_STOCK';
+    }
   }
-  return { stockReported: text, stockState: 'UNKNOWN' };
+  return {
+    stockReported: base.stockReported,
+    stockState,
+    stockQuantity: base.stockQuantity,
+    inventoryTracked: item.inventoryTracked ?? base.stockQuantity !== null,
+  };
 }
 
 /** Derives the offer values of a feed item without completing anything. */
@@ -158,7 +242,7 @@ export function offerFromItem(item: FeedItem): {
           : null,
       taxStatus: item.taxStatus,
       shipping,
-      ...parseStock(item.stock),
+      ...stockFromItem(item),
     },
   };
 }
@@ -207,6 +291,9 @@ export function comparePrices(left: Money, right: Money): -1 | 0 | 1 {
   return new D(left.amount).comparedTo(new D(right.amount)) as -1 | 0 | 1;
 }
 
+const sameQuantity = (a: string | null, b: string | null): boolean =>
+  a === b || (a !== null && b !== null && new D(a).eq(b));
+
 /** True when a change of price, currency, tax or stock must be recorded. */
 export function offerValuesChanged(
   previous: OfferValues,
@@ -222,6 +309,8 @@ export function offerValuesChanged(
     previous.currency === next.currency &&
     previous.taxStatus === next.taxStatus &&
     previous.stockReported === next.stockReported &&
-    previous.stockState === next.stockState
+    previous.stockState === next.stockState &&
+    previous.inventoryTracked === next.inventoryTracked &&
+    sameQuantity(previous.stockQuantity, next.stockQuantity)
   );
 }

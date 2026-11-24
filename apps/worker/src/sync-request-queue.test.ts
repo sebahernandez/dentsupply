@@ -32,7 +32,11 @@ describe('drainSyncRequests (reconciliación completa tras la reactivación)', (
         reason: 'SUBSCRIPTION_REACTIVATED',
         requestId: REQUEST.id,
       },
-      expect.objectContaining({ jobId: REQUEST.id, attempts: 3 }),
+      expect.objectContaining({
+        jobId: REQUEST.id,
+        attempts: 5,
+        backoff: { type: 'custom' },
+      }),
     );
   });
 

@@ -2,9 +2,11 @@ import type {
   BaseUnit,
   LinkOrigin,
   MatchLevel,
-  OfferView,
   ReviewReasonCode,
+  StockView,
+  TaxStatus,
 } from '@/lib/api/types';
+import { formatDateTime } from '@/lib/format';
 
 /** Spanish labels of the review reasons (queue and detail). */
 export const REASON_LABELS: Record<ReviewReasonCode, string> = {
@@ -101,39 +103,93 @@ export const STATUS_LABELS: Record<string, string> = {
 
 export const PRICE_UNKNOWN = 'Precio por consultar';
 export const STOCK_UNKNOWN = 'Stock desconocido';
+export const STOCK_STALE = 'Stock desactualizado';
 export const SHIPPING_UNKNOWN = 'Despacho por confirmar con el proveedor';
+export const STOCK_CONFIRMED_NOTE = 'Confirmado por la tienda del proveedor';
 
-const TAX_LABELS: Record<OfferView['taxStatus'], string> = {
+const TAX_LABELS: Record<TaxStatus, string> = {
   INCLUDED: 'IVA incluido',
   EXCLUDED: 'IVA no incluido',
   UNKNOWN: 'IVA desconocido',
 };
 
-/** What these helpers read: the review and the search offers both have it. */
-type DeclaredOffer = Pick<
-  OfferView,
-  'taxStatus' | 'stockReported' | 'stockState' | 'shipping'
-> & { price: string | null; currency: string | null };
+/** Declared availability (staff review): what the source said, as is. */
+export const DECLARED_STOCK_LABELS: Record<
+  'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | 'UNKNOWN',
+  string
+> = {
+  IN_STOCK: 'En stock',
+  OUT_OF_STOCK: 'Sin stock',
+  BACKORDER: 'Bajo pedido',
+  UNKNOWN: STOCK_UNKNOWN,
+};
+
+const AVAILABILITY_LABELS: Record<
+  NonNullable<StockView['availability']>,
+  string
+> = {
+  AVAILABLE: 'Disponible',
+  OUT_OF_STOCK: 'Sin stock',
+  BACKORDER: 'Bajo pedido',
+};
 
 /** The price per pack as declared, in its own currency, never converted. */
-export function describePrice(
-  offer: DeclaredOffer & { currencyDeclared?: string | null },
-): string {
+export function describePrice(offer: {
+  price: string | null;
+  currency: string | null;
+  currencyDeclared?: string | null;
+}): string {
   if (offer.price === null) return PRICE_UNKNOWN;
   const currency = offer.currency ?? offer.currencyDeclared;
   return currency ? `${offer.price} ${currency}` : offer.price;
 }
 
-export function describeTax(offer: DeclaredOffer): string {
+export function describeTax(offer: { taxStatus: TaxStatus }): string {
   return TAX_LABELS[offer.taxStatus];
 }
 
-export function describeStock(offer: DeclaredOffer): string {
-  if (offer.stockState === 'UNKNOWN') return STOCK_UNKNOWN;
-  const state = offer.stockState === 'IN_STOCK' ? 'En stock' : 'Sin stock';
-  return offer.stockReported ? `${state} (${offer.stockReported})` : state;
+/**
+ * Stock as professionals see it (search and the staff preview of it). Never
+ * reads as available unless the source says so, and never shows a quantity.
+ * `verifiedAt` is only used to date a STALE stock.
+ */
+export function describeStock(
+  stock: StockView,
+  verifiedAt?: string | null,
+): string {
+  if (stock.state === 'STALE') {
+    return verifiedAt
+      ? `${STOCK_STALE} · Última verificación: ${formatDateTime(verifiedAt)}`
+      : STOCK_STALE;
+  }
+  if (stock.state === 'UNKNOWN' || stock.availability === null) {
+    return STOCK_UNKNOWN;
+  }
+  const label = AVAILABILITY_LABELS[stock.availability];
+  return stock.state === 'CONFIRMED'
+    ? `${label} · ${STOCK_CONFIRMED_NOTE}`
+    : `${label} según el proveedor`;
 }
 
-export function describeShipping(offer: DeclaredOffer): string {
+export function describeDeclaredStock(
+  state: keyof typeof DECLARED_STOCK_LABELS,
+): string {
+  return DECLARED_STOCK_LABELS[state];
+}
+
+export function describeStockQuantity(quantity: string): string {
+  return `Cantidad: ${quantity}`;
+}
+
+export function describeShipping(offer: { shipping: string | null }): string {
   return offer.shipping ?? SHIPPING_UNKNOWN;
 }
+
+export const SOURCE_KIND_LABELS: Record<string, string> = {
+  SHOPIFY: 'Shopify',
+  WOOCOMMERCE: 'WooCommerce',
+  PUBLIC: 'Sitio público (schema.org)',
+  FILE_IMPORT: 'Archivo importado',
+};
+
+export const NO_PROVENANCE = 'Sin datos de procedencia';

@@ -48,3 +48,32 @@ export async function openDetail(offer: Locator): Promise<void> {
   await offer.getByRole('button', { name: 'Ver detalle y contacto' }).click();
   await expect(offer.getByTestId('offer-detail')).toBeVisible();
 }
+
+/**
+ * Runs a search and returns the raw text of the API answer. Professionals and
+ * visitors must never receive stock quantities or free text about stock.
+ */
+export async function runSearchCapturing(
+  page: Page,
+  text: string,
+): Promise<string> {
+  const answer = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/search') &&
+      response.request().method() === 'POST',
+  );
+  await runSearch(page, text);
+  return (await answer).text();
+}
+
+/** The search answer carries no quantity key, on purpose (HU-035). */
+export function expectNoStockQuantityInJson(body: string): void {
+  expect(body).not.toContain('stockQuantity');
+  expect(body).not.toContain('stockReported');
+}
+
+/** The offer shows no exact quantity (HU-035). */
+export async function expectNoQuantityShown(offer: Locator): Promise<void> {
+  await expect(offer).not.toContainText('Cantidad');
+  await expect(offer).not.toContainText(/\(\d+\)/);
+}

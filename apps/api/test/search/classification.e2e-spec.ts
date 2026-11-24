@@ -19,8 +19,7 @@ interface Offer {
   price: string | null;
   currency: string | null;
   pricePerUnit: string | null;
-  stockReported: string | null;
-  stockState: string;
+  stock: { state: string; availability: string | null };
   shipping: string | null;
   verifiedAt: string | null;
   stale: boolean;
@@ -181,7 +180,7 @@ describe('HU-004 Clasificación visible', () => {
     expect(offer.stale).toBe(false);
   });
 
-  describe('Desactualizada solo si la última sincronización posterior falló', () => {
+  describe('Desactualizada por una sincronización posterior fallida o por antigüedad', () => {
     const addRun = (
       sourceId: string,
       status: 'FAILED' | 'PARTIAL' | 'COMPLETED',
@@ -248,11 +247,11 @@ describe('HU-004 Clasificación visible', () => {
       expect(await staleOf('Fuente Externa')).toEqual([false]);
     });
 
-    it('no existe un umbral de antigüedad: una oferta muy vieja de una fuente sana no se marca', async () => {
+    it('una oferta verificada hace más de 72 horas se marca aunque la fuente esté sana', async () => {
       await t.prisma.offer.updateMany({
         data: { verifiedAt: new Date('2020-01-01T00:00:00Z') },
       });
-      expect(await staleOf('Fuente Externa')).toEqual([false]);
+      expect(await staleOf('Fuente Externa')).toEqual([true]);
     });
 
     it('una sincronización en curso no marca nada', async () => {
@@ -284,8 +283,7 @@ describe('HU-004 Clasificación visible', () => {
     const unknown = offers(results).find(
       (o) => o.title === SEEDED.external.otherLineNoShade.title,
     )!;
-    expect(unknown.stockReported).toBeNull();
-    expect(unknown.stockState).toBe('UNKNOWN');
+    expect(unknown.stock).toEqual({ state: 'UNKNOWN', availability: null });
     // Shipping not declared by the source: the client says "por confirmar".
     expect(unknown.shipping).toBeNull();
   });

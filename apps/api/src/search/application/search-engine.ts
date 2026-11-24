@@ -4,9 +4,17 @@ import {
   ALTERNATIVE_WARNING_KEY,
   AlternativesService,
   type AlternativeEntry,
+  type LatestRun,
+  deriveStockPresentation,
   effectiveNormalization,
+  hasIncompleteCoverage,
+  isStale,
   pricePerUnit,
 } from '@dentsupply/catalog';
+import {
+  CLOCK,
+  type Clock,
+} from '../../clinics/application/ports/clock.port.js';
 import { PRISMA } from '../../database.module.js';
 import type { Candidate } from '../domain/candidate.js';
 import {
@@ -14,11 +22,6 @@ import {
   productPageLink,
   toContactLink,
 } from '../domain/contact.js';
-import {
-  hasIncompleteCoverage,
-  isStale,
-  type LatestRun,
-} from '../domain/freshness.js';
 import {
   normalizeQuery,
   type NormalizedQuery,
@@ -47,7 +50,7 @@ const MAX_ALTERNATIVES = 10;
 const PUBLICATION_INCLUDE = {
   offer: true,
   supplier: { select: { id: true, name: true } },
-  source: { select: { id: true, name: true } },
+  source: { select: { id: true, name: true, isPrivateIntegration: true } },
   matchLinks: {
     where: { validTo: null },
     select: { variantId: true, level: true, evidence: true },
@@ -118,6 +121,7 @@ export class SearchEngine {
   constructor(
     @Inject(SearchRepository) private readonly repository: SearchRepository,
     @Inject(PRISMA) private readonly prisma: PrismaClient,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {
     this.alternativesService = new AlternativesService(prisma);
   }
@@ -198,6 +202,8 @@ export class SearchEngine {
     ];
     const runs = await this.latestRuns(involvedSourceIds);
     const channels = await this.channelsBySupplier(shown);
+    // One instant for the whole page, so every offer is judged the same way.
+    const now = this.clock.now();
 
     const offerOf = (
       pub: LoadedPublication,
@@ -207,7 +213,7 @@ export class SearchEngine {
         differences: { key: string; label: string }[];
       },
     ): OfferView =>
-      this.offerView(pub, level, extra, runs.get(pub.sourceId), channels);
+      this.offerView(pub, level, extra, runs.get(pub.sourceId), channels, now);
 
     const variantById = new Map(variants.map((v) => [v.id, v]));
     const results: ResultView[] = [];
@@ -493,6 +499,7 @@ export class SearchEngine {
     },
     latestRun: LatestRun | undefined,
     channels: Map<string, { kind: string; value: string }[]>,
+    now: Date,
   ): OfferView {
     const offer = pub.offer;
     const effective = effectiveNormalization(
@@ -558,11 +565,20 @@ export class SearchEngine {
             ? { amount: effective.contentPerUnit, unit: effective.contentUnit }
             : null,
       },
-      stockReported: offer?.stockReported ?? null,
-      stockState: offer?.stockState ?? 'UNKNOWN',
+      // Only the derived presentation: neither the declared text nor the exact
+      // quantity ever leave the server (HU-035).
+      stock: deriveStockPresentation({
+        stockState: offer?.stockState ?? 'UNKNOWN',
+        stockQuantity: offer?.stockQuantity?.toFixed() ?? null,
+        inventoryTracked: offer?.inventoryTracked ?? false,
+        isPrivateIntegration: pub.source.isPrivateIntegration,
+        verifiedAt: offer?.verifiedAt ?? null,
+        latestRun,
+        now,
+      }),
       shipping: offer?.shipping ?? null,
       verifiedAt: offer?.verifiedAt.toISOString() ?? null,
-      stale: isStale(offer?.verifiedAt ?? null, latestRun),
+      stale: isStale(offer?.verifiedAt ?? null, latestRun, now),
       contact: { message, channels: unique },
     };
   }

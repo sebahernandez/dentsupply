@@ -1,14 +1,27 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import {
+  ConnectorRegistry,
   IngestionService,
+  MAX_SYNC_ATTEMPTS,
   MatchingService,
   PrismaAuditLog,
   PrismaCatalogStore,
+  RemapService,
+  SourceRegistryService,
+  StaffNotificationService,
   SubscriptionLifecycleService,
   SupplierSuspensionService,
+  SyncExecutor,
   SyncRequestOutbox,
+  SyncScheduler,
+  defaultMapperRegistry,
 } from '@dentsupply/catalog';
+import {
+  HttpRobotsPolicy,
+  buildBotUserAgent,
+  createEgressClient,
+} from '@dentsupply/egress';
 import { cleanupSearchData, createPrismaClient } from '@dentsupply/db';
 import { createLogger } from '@dentsupply/logger';
 import { resolve } from 'node:path';
@@ -19,7 +32,16 @@ import {
   handleCatalogMatchJob,
   handleCatalogSyncJob,
 } from './catalog-sync-job.js';
+import {
+  CATALOG_REMAP_JOB,
+  CATALOG_SCHEDULE_EVERY_MS,
+  CATALOG_SCHEDULE_JOB,
+  CATALOG_SCHEDULE_SCHEDULER_ID,
+  handleCatalogRemapJob,
+  handleCatalogScheduleJob,
+} from './catalog-maintenance-jobs.js';
 import { handleHealthJob } from './health-job.js';
+import { syncBackoffStrategy } from './sync-queue.js';
 import { SmtpMailer, loadSmtpConfig } from './smtp-mailer.js';
 import {
   SUBSCRIPTION_QUEUE,
@@ -55,20 +77,69 @@ const healthWorker = new Worker(
   { connection },
 );
 
-// Catalog sync (task 06a): executes one sync run of a FILE_IMPORT source.
-// Files are read only from CATALOG_IMPORT_DIR.
+// Catalog sync (tasks 06a, 7b): executes one attempt of a sync run. Files are
+// read only from CATALOG_IMPORT_DIR. Retries follow HU-036: up to 5 attempts,
+// exponential backoff with random variation (or Retry-After), transient errors
+// only.
 const prisma = createPrismaClient();
+const catalogStore = new PrismaCatalogStore(prisma);
+const catalogAudit = new PrismaAuditLog(prisma);
 const catalogIngestion = new IngestionService({
-  store: new PrismaCatalogStore(prisma),
-  audit: new PrismaAuditLog(prisma),
+  store: catalogStore,
+  audit: catalogAudit,
   logger,
 });
 const catalogMatching = new MatchingService({
   prisma,
-  audit: new PrismaAuditLog(prisma),
+  audit: catalogAudit,
   logger,
 });
 const importDir = resolve(process.env.CATALOG_IMPORT_DIR ?? 'data/imports');
+const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
+
+const mailer = new SmtpMailer(loadSmtpConfig());
+// Every outbound call of the connectors goes through this client (HU-032):
+// https only, no private ranges, DNS pinned, honest User-Agent.
+const egress = createEgressClient({
+  userAgent: buildBotUserAgent(webOrigin),
+});
+const sourceRegistry = new SourceRegistryService({
+  prisma,
+  store: catalogStore,
+  logger,
+});
+// The Shopify (7c), WooCommerce (7d) and public-site (7e) connectors register
+// here; until then a scheduled or requested sync is acknowledged as skipped.
+const connectors = new ConnectorRegistry();
+const syncExecutor = new SyncExecutor({
+  prisma,
+  store: catalogStore,
+  ingestion: catalogIngestion,
+  registry: sourceRegistry,
+  notifier: new StaffNotificationService({
+    prisma,
+    store: catalogStore,
+    mailer,
+    audit: catalogAudit,
+    logger,
+  }),
+  connectors,
+  robots: new HttpRobotsPolicy(egress),
+  audit: catalogAudit,
+  logger,
+});
+const remapService = new RemapService({
+  store: catalogStore,
+  mappers: defaultMapperRegistry(),
+  audit: catalogAudit,
+  logger,
+});
+const syncOutbox = new SyncRequestOutbox(prisma);
+const syncScheduler = new SyncScheduler({
+  prisma,
+  queue: syncOutbox,
+  kinds: () => connectors.kinds(),
+});
 
 const catalogQueue = new Queue(CATALOG_QUEUE, { connection });
 
@@ -83,19 +154,46 @@ const catalogWorker = new Worker(
             : catalogMatching.matchAll(),
       });
     }
+    if (job.name === CATALOG_REMAP_JOB) {
+      return handleCatalogRemapJob(job.data, {
+        remap: (sourceId, options) =>
+          remapService.remapSource(sourceId, options),
+        runMatch: (sourceId) => catalogMatching.matchSource(sourceId),
+      });
+    }
+    if (job.name === CATALOG_SCHEDULE_JOB) {
+      return handleCatalogScheduleJob({
+        tick: () => syncScheduler.tick(),
+        drainSyncRequests: () => drainSyncRequests(syncOutbox, catalogQueue),
+      });
+    }
     if (job.name !== CATALOG_SYNC_JOB) {
       throw new Error(`Unknown catalog job: ${job.name}`);
     }
-    return handleCatalogSyncJob(job.data, {
-      importDir,
-      runSync: (sourceId, feed) => catalogIngestion.runSync(sourceId, feed),
-      runMatch: (sourceId) => catalogMatching.matchSource(sourceId),
-      // The Shopify (7c) and WooCommerce (7d) connectors plug in here; until
-      // then a reconciliation request is acknowledged as skipped.
-    });
+    return handleCatalogSyncJob(
+      job.data,
+      {
+        importDir,
+        execute: (request) => syncExecutor.execute(request),
+        runMatch: (sourceId) => catalogMatching.matchSource(sourceId),
+      },
+      {
+        attempt: job.attemptsMade + 1,
+        maxAttempts: job.opts.attempts ?? MAX_SYNC_ATTEMPTS,
+      },
+    );
   },
-  // One run at a time per worker; runs of one source are also serialized in the database.
-  { connection, concurrency: 1 },
+  {
+    connection,
+    // One run at a time per worker; runs of one source are also serialized in the database.
+    concurrency: 1,
+    settings: { backoffStrategy: syncBackoffStrategy },
+  },
+);
+await catalogQueue.upsertJobScheduler(
+  CATALOG_SCHEDULE_SCHEDULER_ID,
+  { every: CATALOG_SCHEDULE_EVERY_MS },
+  { name: CATALOG_SCHEDULE_JOB },
 );
 
 // Retention of the anonymous search state (HU-001, HU-002): IP hashes older
@@ -127,9 +225,6 @@ await searchQueue.upsertJobScheduler(
 // Subscription lifecycle (HU-040): every minute, expire what ended, reactivate
 // what was renewed, warn the OWNERs 14 and 3 days ahead, and hand the full
 // reconciliations the API requested to the catalog queue.
-const catalogStore = new PrismaCatalogStore(prisma);
-const catalogAudit = new PrismaAuditLog(prisma);
-const syncOutbox = new SyncRequestOutbox(prisma);
 const subscriptions = new SubscriptionLifecycleService({
   prisma,
   store: catalogStore,
@@ -139,7 +234,7 @@ const subscriptions = new SubscriptionLifecycleService({
     logger,
   }),
   audit: catalogAudit,
-  mailer: new SmtpMailer(loadSmtpConfig()),
+  mailer,
   reconciliation: syncOutbox,
   logger,
 });

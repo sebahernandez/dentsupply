@@ -6,6 +6,10 @@ import {
   withPriceReview,
 } from '../domain/normalizer.js';
 import { offerFromItem, offerValuesChanged } from '../domain/offer.js';
+import {
+  classifyError,
+  type ClassifiedFailure,
+} from '../domain/sync-errors.js';
 import type {
   FeedItem,
   PublicationStatus,
@@ -23,6 +27,7 @@ import {
   type CatalogStore,
   type Clock,
   type LoggerPort,
+  type FeedStream,
   type PublicationFeed,
   type RunCounts,
   type StoredOffer,
@@ -42,7 +47,34 @@ export interface SyncRunSummary {
   complete: boolean;
   counts: RunCounts;
   errorCode: string | null;
+  /** 1-based attempt of its job (HU-036). */
+  attempt: number;
+  durationMs: number;
+  /** Items that could not be processed, with their codes (HU-036). */
+  errors: number;
+  errorCodes: Record<string, number>;
+  /** How a FAILED run is classified; null when the run did not fail. */
+  failure: ClassifiedFailure | null;
 }
+
+/** A sync that did not run (the source may not sync now). */
+export interface SyncSkipped {
+  status: 'SKIPPED';
+  sourceId: string;
+  reason: string;
+}
+
+/** What the caller decides, inside the per-source lock, before a run starts. */
+export type SyncResolution =
+  { run: true; feed: PublicationFeed } | { run: false; reason: string };
+
+export interface ExecuteOptions {
+  /** 1-based attempt of the job that asked for the run. */
+  attempt?: number;
+}
+
+/** Code of an item that could not be stored; the run continues. */
+export const ITEM_PROCESSING_FAILED = 'ITEM_PROCESSING_FAILED';
 
 export interface IngestionDeps {
   store: CatalogStore;
@@ -69,7 +101,7 @@ const DEFAULT_BATCH_SIZE = 100;
  * reconciliation after a reactivation therefore brings the publications back
  * to ACTIVE only for a supplier that is currently subscribed.
  */
-function isNotCurrent(
+export function isNotCurrent(
   isPrivateIntegration: boolean,
   supplierStatus: SupplierStatus | null,
   sourceStatus: SourceStatus | null,
@@ -108,17 +140,61 @@ export class IngestionService {
     this.batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE;
   }
 
+  /** Runs one sync with a feed that is already decided (no gate). */
   async runSync(
     sourceId: string,
     feed: PublicationFeed,
   ): Promise<SyncRunSummary> {
+    const outcome = await this.execute(sourceId, async () => ({
+      run: true,
+      feed,
+    }));
+    // A resolution that always runs can never be skipped.
+    return outcome as SyncRunSummary;
+  }
+
+  /**
+   * Runs one sync under the per-source lock (HU-036: never two at once; the
+   * second caller waits and then sees what the first one did). `resolve`
+   * runs INSIDE the lock, so a gate that depends on the previous run (public
+   * sources: one per 24 hours) is race-free.
+   */
+  async execute(
+    sourceId: string,
+    resolve: (source: SourceInfo) => Promise<SyncResolution>,
+    options: ExecuteOptions = {},
+  ): Promise<SyncRunSummary | SyncSkipped> {
+    const attempt = options.attempt ?? 1;
     const known = await this.store.getSource(sourceId);
     if (!known) throw new SourceNotFoundError(sourceId);
 
     return this.store.withSourceLock(sourceId, async () => {
       // Re-read inside the lock: the supplier may have changed while waiting.
       const source = (await this.store.getSource(sourceId)) ?? known;
-      const run = await this.store.startRun(sourceId, this.clock.now());
+      let resolution: SyncResolution;
+      try {
+        resolution = await resolve(source);
+      } catch (error) {
+        // Deciding failed (for example robots.txt unreachable): record it as a
+        // failed run so the freshness and retry rules see it.
+        resolution = { run: true, feed: failingFeed(error) };
+      }
+      if (!resolution.run) {
+        await this.safeAudit({
+          action: 'catalog.sync_run.skipped',
+          result: 'skipped',
+          targetType: 'source',
+          targetId: sourceId,
+          metadata: { reason: resolution.reason, attempt },
+        });
+        this.logger.info(
+          { sourceId, reason: resolution.reason },
+          'sync skipped',
+        );
+        return { status: 'SKIPPED', sourceId, reason: resolution.reason };
+      }
+      const startedAt = this.clock.now();
+      const run = await this.store.startRun(sourceId, startedAt, attempt);
       await this.safeAudit({
         action: 'catalog.sync_run.started',
         result: 'success',
@@ -128,6 +204,7 @@ export class IngestionService {
           sourceId,
           supplierId: source.supplierId,
           kind: source.kind,
+          attempt,
         },
       });
 
@@ -140,27 +217,45 @@ export class IngestionService {
         versions: 0,
         missing: 0,
       };
+      const errorCodes: Record<string, number> = {};
+      const addError = (code: string, n = 1) => {
+        errorCodes[code] = (errorCodes[code] ?? 0) + n;
+      };
       let status: SyncRunSummary['status'] = 'FAILED';
       let complete = false;
       let errorCode: string | null = null;
+      let failure: ClassifiedFailure | null = null;
 
       try {
         const dictionary = new BrandDictionary(await this.store.listBrands());
-        const stream = await feed.open(source);
+        const stream = await resolution.feed.open(source);
         for await (const delivered of stream.batches()) {
           for (let i = 0; i < delivered.length; i += this.batchSize) {
             const chunk = delivered.slice(i, i + this.batchSize);
-            const delta = await this.store.transaction((repo) =>
-              this.processBatch(repo, source, run.id, chunk, dictionary),
+            const delta = await this.processChunk(
+              source,
+              run.id,
+              chunk,
+              dictionary,
+              addError,
             );
             for (const key of Object.keys(delta) as (keyof RunCounts)[]) {
               counts[key] += delta[key];
             }
           }
         }
-        complete = stream.complete;
+        const report = readReport(stream);
+        for (const item of report.itemErrors) addError(item.code);
+        // A page that could not be read completely: what was seen is saved but
+        // nothing may be declared missing (PARTIAL).
+        complete = stream.complete && report.unreadablePages === 0;
         if (complete) {
+          // An item that could not be processed may still exist at the source:
+          // while any item failed, nothing is declared missing (the next clean
+          // run does it).
+          const itemErrors = Object.keys(errorCodes).length > 0;
           counts.missing = await this.store.transaction(async (repo) => {
+            if (itemErrors) return 0;
             const supplierStatus = await repo.lockSupplierStatus(
               source.supplierId,
             );
@@ -183,20 +278,31 @@ export class IngestionService {
       } catch (error) {
         status = 'FAILED';
         complete = false;
-        errorCode = error instanceof Error ? error.name : 'UnknownError';
+        failure = classifyError(error);
+        errorCode = failure.code;
         // Operator log: error class only, never message or content.
         this.logger.error(
-          { runId: run.id, sourceId, errorCode },
+          { runId: run.id, sourceId, errorCode, kind: failure.kind },
           'sync run failed',
         );
       }
 
+      const finishedAt = this.clock.now();
+      const errors = Object.values(errorCodes).reduce((a, b) => a + b, 0);
+      const durationMs = Math.max(
+        0,
+        finishedAt.getTime() - startedAt.getTime(),
+      );
       await this.store.finishRun(run.id, {
         status,
         complete,
-        finishedAt: this.clock.now(),
+        finishedAt,
         counts,
         errorCode,
+        durationMs,
+        errors,
+        errorCodes,
+        failureKind: failure?.kind ?? null,
       });
       await this.safeAudit({
         action: 'catalog.sync_run.finished',
@@ -208,14 +314,78 @@ export class IngestionService {
               : 'failure',
         targetType: 'sync_run',
         targetId: run.id,
-        metadata: { sourceId, status, complete, errorCode, ...counts },
+        metadata: {
+          sourceId,
+          status,
+          complete,
+          errorCode,
+          attempt,
+          durationMs,
+          errors,
+          errorCodes,
+          ...counts,
+        },
       });
       this.logger.info(
-        { runId: run.id, sourceId, status, ...counts },
+        { runId: run.id, sourceId, status, attempt, ...counts },
         'sync run finished',
       );
-      return { runId: run.id, sourceId, status, complete, counts, errorCode };
+      return {
+        runId: run.id,
+        sourceId,
+        status,
+        complete,
+        counts,
+        errorCode,
+        attempt,
+        durationMs,
+        errors,
+        errorCodes,
+        failure,
+      };
     });
+  }
+
+  /**
+   * One transaction per chunk. When it fails for a reason that belongs to the
+   * data (not to the infrastructure), the items are stored one by one so that
+   * the single item that cannot be stored is recorded with its code and the
+   * rest of the run goes on (HU-036).
+   */
+  private async processChunk(
+    source: SourceInfo,
+    runId: string,
+    chunk: FeedItem[],
+    dictionary: BrandDictionary,
+    addError: (code: string, n?: number) => void,
+  ): Promise<RunCounts> {
+    try {
+      return await this.store.transaction((repo) =>
+        this.processBatch(repo, source, runId, chunk, dictionary),
+      );
+    } catch (error) {
+      // An unreachable database fails the run (and is retried); only
+      // data-caused errors are isolated to the item that causes them.
+      if (classifyError(error).kind === 'TRANSIENT') throw error;
+      if (chunk.length === 1) {
+        addError(ITEM_PROCESSING_FAILED);
+        return { ...emptyCounts(), itemsSeen: 1 };
+      }
+    }
+    const total = emptyCounts();
+    for (const item of chunk) {
+      const delta = await this.processChunk(
+        source,
+        runId,
+        [item],
+        dictionary,
+        addError,
+      );
+      for (const key of Object.keys(delta) as (keyof RunCounts)[]) {
+        total[key] += delta[key];
+      }
+    }
+    return total;
   }
 
   private async processBatch(
@@ -282,6 +452,7 @@ export class IngestionService {
         contentHash: hash,
         lastSeenAt: now,
         lastSeenRunId: runId,
+        mapperVersion: item.provenance?.mapperVersion ?? null,
       };
       if (status === 'INVALID') delta.invalid += 1;
       const { values: offerValues, priceAmbiguous } = offerFromItem(item);
@@ -317,6 +488,8 @@ export class IngestionService {
           syncRunId: runId,
           contentHash: hash,
           raw: item.raw,
+          sourceKind: source.kind,
+          provenance: item.provenance ?? null,
         });
         delta.versions += 1;
         delta.created += 1;
@@ -336,6 +509,8 @@ export class IngestionService {
             syncRunId: runId,
             contentHash: hash,
             raw: item.raw,
+            sourceKind: source.kind,
+            provenance: item.provenance ?? null,
           });
           delta.versions += 1;
         }
@@ -398,4 +573,24 @@ export class IngestionService {
       );
     }
   }
+}
+
+const emptyCounts = (): RunCounts => ({
+  itemsSeen: 0,
+  created: 0,
+  updated: 0,
+  unchanged: 0,
+  invalid: 0,
+  versions: 0,
+  missing: 0,
+});
+
+const readReport = (stream: FeedStream) =>
+  stream.report?.() ?? { itemErrors: [], unreadablePages: 0 };
+
+/** A feed whose `open` throws what stopped the run from starting. */
+function failingFeed(error: unknown): PublicationFeed {
+  return {
+    open: () => Promise.reject(error instanceof Error ? error : new Error()),
+  };
 }

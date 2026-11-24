@@ -10,11 +10,13 @@
     "lint": "oxlint --type-aware src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "catalog:enqueue": "tsx src/enqueue-sync.ts"
+    "catalog:enqueue": "tsx src/enqueue-sync.ts",
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
     "@dentsupply/catalog": "workspace:*",
     "@dentsupply/db": "workspace:*",
+    "@dentsupply/egress": "workspace:*",
     "@dentsupply/logger": "workspace:*",
     "bullmq": "6.7.8",
     "ioredis": "6.1.0",

@@ -4,18 +4,33 @@ import type {
 } from '../domain/normalizer.js';
 import type { OfferValues } from '../domain/offer.js';
 import type { BrandEntry } from '../domain/brand-dictionary.js';
+import type { RawRecord } from '../domain/mapper.js';
+import type { ClassifiedFailure } from '../domain/sync-errors.js';
 import type {
   FeedItem,
+  ItemProvenance,
   JsonValue,
   PublicationStatus,
   SourceInfo,
+  SourceKind,
   SourceStatus,
   SyncRunStatus,
 } from '../domain/types.js';
 
 // ---- Feed port ---------------------------------------------------------
 
-/** A stream of raw items for one sync run. */
+/**
+ * What a feed could not deliver (HU-036), read after `batches()` has been
+ * consumed. Codes only: never content, credentials or messages.
+ */
+export interface FeedReport {
+  /** Items that could not be read or mapped; the run continues. */
+  itemErrors: { code: string }[];
+  /** Pages of the source that could not be read completely: run PARTIAL. */
+  unreadablePages: number;
+}
+
+/** A stream of items for one sync run. */
 export interface FeedStream {
   /** Yields the items in batches. Throwing aborts the run as FAILED. */
   batches(): AsyncIterable<FeedItem[]>;
@@ -24,11 +39,40 @@ export interface FeedStream {
    * been fully consumed. Only a complete run may mark publications missing.
    */
   readonly complete: boolean;
+  /** Item errors and unreadable pages; absent when the feed has none. */
+  report?(): FeedReport;
 }
 
 /** Port implemented by every connector (file import now, Shopify later). */
 export interface PublicationFeed {
   open(source: SourceInfo): Promise<FeedStream>;
+}
+
+/** Originals of a source, before any mapping (HU-037). */
+export interface RawFeedStream {
+  batches(): AsyncIterable<RawRecord[]>;
+  readonly complete: boolean;
+  report?(): FeedReport;
+}
+
+/** What a connector implements: fetch originals; the mapper derives items. */
+export interface RawFeed {
+  open(source: SourceInfo): Promise<RawFeedStream>;
+}
+
+/** Robots policy of a public source (HU-030); implemented by @dentsupply/egress. */
+export interface RobotsDecisionView {
+  allowed: boolean;
+  crawlDelayMs: number | null;
+  reason: string;
+  blockedPaths: string[];
+}
+export interface RobotsPolicyPort {
+  /** Throws a transient error when robots.txt cannot be read right now. */
+  check(input: {
+    domain: string;
+    productPaths: string[];
+  }): Promise<RobotsDecisionView>;
 }
 
 // ---- Persistence port --------------------------------------------------
@@ -43,6 +87,9 @@ export interface StoredOffer {
 
 export interface StoredPublication {
   id: string;
+  sourceId: string;
+  lastSeenAt: Date;
+  mapperVersion: string | null;
   status: PublicationStatus;
   invalidReason: string | null;
   contentHash: string;
@@ -67,6 +114,8 @@ export interface PublicationFields {
   contentHash: string;
   lastSeenAt: Date;
   lastSeenRunId: string;
+  /** Version of the mapper that derived these fields (HU-037). */
+  mapperVersion: string | null;
 }
 
 export interface NewPublication extends PublicationFields {
@@ -75,6 +124,20 @@ export interface NewPublication extends PublicationFields {
   supplierId: string;
   sourceId: string;
   externalId: string;
+  normalization: Normalization;
+}
+
+/** What a remap re-derives from the latest original (HU-037). */
+export interface RemapPatch {
+  status: PublicationStatus;
+  invalidReason: string | null;
+  sku: string | null;
+  url: string | null;
+  title: string | null;
+  brandRaw: string | null;
+  gtin: string | null;
+  manufacturerCode: string | null;
+  mapperVersion: string;
   normalization: Normalization;
 }
 
@@ -99,11 +162,17 @@ export interface RunFinish {
   finishedAt: Date;
   counts: RunCounts;
   errorCode: string | null;
+  durationMs: number;
+  /** Items that could not be processed, and their codes with counts. */
+  errors: number;
+  errorCodes: Record<string, number>;
+  failureKind: ClassifiedFailure['kind'] | null;
 }
 
 export interface OfferHistoryEntry {
   offerId: string;
-  syncRunId: string;
+  /** Null for a change made by a remap, which is not part of any run. */
+  syncRunId: string | null;
   values: OfferValues;
   validFrom: Date;
   validTo: Date;
@@ -115,7 +184,11 @@ export interface CatalogRepository {
   listBrands(): Promise<BrandEntry[]>;
 
   /** Creates a RUNNING run and fails any stale RUNNING run of the source. */
-  startRun(sourceId: string, startedAt: Date): Promise<{ id: string }>;
+  startRun(
+    sourceId: string,
+    startedAt: Date,
+    attempt?: number,
+  ): Promise<{ id: string }>;
   finishRun(runId: string, finish: RunFinish): Promise<void>;
 
   /**
@@ -143,6 +216,8 @@ export interface CatalogRepository {
     syncRunId: string;
     contentHash: string;
     raw: JsonValue;
+    sourceKind: SourceKind;
+    provenance: ItemProvenance | null;
   }): Promise<void>;
 
   createOffer(
@@ -184,6 +259,14 @@ export interface CatalogRepository {
    * false when the source does not exist.
    */
   revokeSource(sourceId: string): Promise<boolean>;
+
+  /**
+   * Remap support (HU-037): the newest stored original of a publication, and
+   * the update of the fields derived from it. Never touches versions, the
+   * content hash, the sighting data, manual overrides or links.
+   */
+  getLatestOriginal(publicationId: string): Promise<JsonValue | undefined>;
+  remapPublication(id: string, patch: RemapPatch): Promise<void>;
 
   /** Renormalization support (never touches versions or overrides). */
   listPublicationsAfter(

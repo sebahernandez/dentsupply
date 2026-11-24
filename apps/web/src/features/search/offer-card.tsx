@@ -11,7 +11,7 @@ import {
   describeTax,
 } from '@/features/catalog-review/labels';
 import type { SearchOffer } from '@/lib/api/types';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { ContactChannels } from './contact-channels';
 import { EvidenceSection } from './evidence-section';
 import { STALE_LABEL } from './labels';
@@ -42,12 +42,16 @@ export function describePack(pack: SearchOffer['pack']): string | null {
 export function OfferCard({
   offer,
   canReport,
+  now,
 }: {
   offer: SearchOffer;
   /** Signed-in professionals with a complete profile (HU-029). */
   canReport: boolean;
+  /** Clock for "Verificado hace …"; injectable for tests. */
+  now?: Date;
 }) {
   const [open, setOpen] = useState(false);
+  const [clock] = useState(() => now ?? new Date());
   const detailId = useId();
   const pack = describePack(offer.pack);
   // Alternatives are linked to another product on purpose; only a match the
@@ -78,6 +82,13 @@ export function OfferCard({
           {describePrice(offer)}
           {offer.price !== null ? ` · ${describeTax(offer)}` : ''}
         </Fact>
+        {offer.price !== null && !offer.stale && offer.verifiedAt ? (
+          <Fact label="Verificación del precio">
+            <span data-testid="verified-ago">
+              Verificado {formatRelativeTime(offer.verifiedAt, clock)}
+            </span>
+          </Fact>
+        ) : null}
         {offer.pricePerUnit !== null ? (
           <Fact label="Precio por unidad">
             {offer.pricePerUnit}
@@ -85,7 +96,9 @@ export function OfferCard({
           </Fact>
         ) : null}
         {pack ? <Fact label="Presentación">{pack}</Fact> : null}
-        <Fact label="Stock">{describeStock(offer)}</Fact>
+        <Fact label="Stock">
+          {describeStock(offer.stock, offer.verifiedAt)}
+        </Fact>
         <Fact label="Despacho">{describeShipping(offer)}</Fact>
         <Fact label="Fuente">
           {offer.supplierName} · {offer.sourceName}
@@ -98,9 +111,12 @@ export function OfferCard({
       </dl>
       {offer.stale ? (
         <p className="text-sm text-destructive" data-testid="stale-note">
-          {STALE_LABEL}: la última actualización de esta fuente falló. Se
-          muestra lo último que se pudo verificar
-          {offer.verifiedAt ? ` el ${formatDateTime(offer.verifiedAt)}` : ''}.
+          {STALE_LABEL}: el precio no se verificó en las últimas 72 horas o la
+          última actualización de esta fuente falló. Última verificación:{' '}
+          {offer.verifiedAt
+            ? formatDateTime(offer.verifiedAt)
+            : NO_VERIFICATION_DATE}
+          .
         </p>
       ) : null}
       {offer.level === 'POSSIBLE' && offer.differences.length > 0 ? (

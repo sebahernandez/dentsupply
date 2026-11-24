@@ -12,6 +12,8 @@ const source: SourceInfo = {
   isPrivateIntegration: false,
   supplierId: 'p',
   supplierStatus: 'ACTIVE',
+  status: 'ACTIVE',
+  domain: null,
 };
 
 async function feedFor(content: string, info: SourceInfo = source) {

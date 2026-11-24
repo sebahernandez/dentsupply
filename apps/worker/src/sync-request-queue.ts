@@ -6,19 +6,14 @@ import {
   CATALOG_SYNC_JOB,
   type CatalogReconciliationPayload,
 } from './catalog-sync-job.js';
+import { SYNC_JOB_OPTIONS } from './sync-queue.js';
 
 /** The part of a BullMQ queue the drain needs (so tests can fake it). */
 export interface JobQueue {
   add(
     name: string,
     data: CatalogReconciliationPayload,
-    options: {
-      jobId: string;
-      attempts: number;
-      backoff: { type: 'exponential'; delay: number };
-      removeOnComplete: number;
-      removeOnFail: number;
-    },
+    options: typeof SYNC_JOB_OPTIONS & { jobId: string },
   ): Promise<unknown>;
 }
 
@@ -41,11 +36,8 @@ export function drainSyncRequests(
         requestId: request.id,
       },
       {
+        ...SYNC_JOB_OPTIONS,
         jobId: request.id,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 30_000 },
-        removeOnComplete: 100,
-        removeOnFail: 500,
       },
     );
   }, now);

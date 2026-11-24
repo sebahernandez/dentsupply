@@ -52,6 +52,11 @@ export interface IdBundle {
   /** Link token of a pending supplier invitation addressed to a third email. */
   supplierToken: string;
   sourceId: string;
+  /** Sources the admin routes act on (HU-030): a PUBLIC one waiting for evidence... */
+  publicSourceId: string;
+  /** ...an ACTIVE one to pause, and a PAUSED one to resume. */
+  pauseSourceId: string;
+  resumeSourceId: string;
   /** A PENDING supplier request of `supplier.requester`. */
   supplierRequestId: string;
   /** PENDING requests the platform admin approves / rejects (HU-039). */
@@ -328,6 +333,33 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     where: { id: alfaSource.credentialId },
     data: { ciphertext: 'ciphertext-alfa-secreto' },
   });
+  const publicSource = await t.prisma.source.create({
+    data: {
+      supplierId: alfa.supplierId,
+      name: 'Sitio público de Alfa',
+      kind: 'PUBLIC',
+      status: 'PENDING_VERIFICATION',
+      domain: 'tienda-publica-alfa.example.test',
+    },
+  });
+  const pauseSource = await t.prisma.source.create({
+    data: {
+      supplierId: alfa.supplierId,
+      name: 'Fuente por pausar',
+      kind: 'FILE_IMPORT',
+      domain: 'por-pausar.example.test',
+    },
+  });
+  const resumeSource = await t.prisma.source.create({
+    data: {
+      supplierId: alfa.supplierId,
+      name: 'Fuente por reanudar',
+      kind: 'FILE_IMPORT',
+      status: 'PAUSED',
+      statusReason: 'Mantenimiento',
+      domain: 'por-reanudar.example.test',
+    },
+  });
   const supplierInvite = await inviteToSupplier(
     t,
     alfaOwner,
@@ -350,6 +382,9 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     supplierInvitationId: supplierInvite.invitationId,
     supplierToken: supplierInvite.token,
     sourceId: alfaSource.sourceId,
+    publicSourceId: publicSource.id,
+    pauseSourceId: pauseSource.id,
+    resumeSourceId: resumeSource.id,
     supplierRequestId,
     approveRequestId,
     rejectRequestId,
@@ -399,6 +434,9 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       supplierInvitationId: randomUUID(),
       supplierToken: 'ghost-supplier-token',
       sourceId: randomUUID(),
+      publicSourceId: randomUUID(),
+      pauseSourceId: randomUUID(),
+      resumeSourceId: randomUUID(),
       supplierRequestId: randomUUID(),
       approveRequestId: randomUUID(),
       rejectRequestId: randomUUID(),

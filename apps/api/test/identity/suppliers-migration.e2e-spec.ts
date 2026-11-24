@@ -41,9 +41,10 @@ describe('Migración suppliers sobre las anteriores', () => {
     const names = readdirSync(MIGRATIONS)
       .filter((name) => /^\d+_/.test(name))
       .sort();
-    expect(names.at(-1)).toBe(SUPPLIERS);
+    const at = names.indexOf(SUPPLIERS);
+    expect(at).toBeGreaterThan(0);
     // Everything BEFORE slice 7a, then data the way the old code stored it.
-    for (const name of names.slice(0, -1)) await db.query(migrationSql(name));
+    for (const name of names.slice(0, at)) await db.query(migrationSql(name));
 
     await db.query(
       `INSERT INTO "users" ("id","name","email","emailVerified","specialty","updatedAt") VALUES
@@ -62,6 +63,9 @@ describe('Migración suppliers sobre las anteriores', () => {
     );
 
     await db.query(migrationSql(SUPPLIERS));
+    // Later migrations (slice 7b: sources_sync) apply cleanly on top of it,
+    // with that data in place.
+    for (const name of names.slice(at + 1)) await db.query(migrationSql(name));
   });
 
   afterAll(async () => {

@@ -37,12 +37,20 @@ export interface OfferView {
     unitType: string | null;
     contentPerUnit: { amount: string; unit: string } | null;
   };
-  /** Null shows as "Stock desconocido". */
-  stockReported: string | null;
-  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  /**
+   * Stock as a professional may see it (HU-035): CONFIRMED (the supplier's
+   * store tracks it), REPORTED (availability without a verifiable quantity),
+   * UNKNOWN or STALE (never shown as available). There is NO quantity here,
+   * and no free text the source declared, on purpose.
+   */
+  stock: {
+    state: 'CONFIRMED' | 'REPORTED' | 'UNKNOWN' | 'STALE';
+    availability: 'AVAILABLE' | 'OUT_OF_STOCK' | 'BACKORDER' | null;
+  };
   /** Null shows as "por confirmar con el proveedor". */
   shipping: string | null;
   verifiedAt: string | null;
+  /** The price (and stock) is outdated: HU-034, 72 hours or a failed sync. */
   stale: boolean;
   contact: {
     /** Prefilled text: product name and code only. */

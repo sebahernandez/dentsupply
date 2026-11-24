@@ -294,8 +294,7 @@ describe('HU-006 Errores y trazabilidad', () => {
     expect(offer).toMatchObject({
       price: null,
       pricePerUnit: null,
-      stockReported: null,
-      stockState: 'UNKNOWN',
+      stock: { state: 'UNKNOWN', availability: null },
       shipping: null,
       stale: true,
     });

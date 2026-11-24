@@ -40,20 +40,20 @@ enum Specialty {
 }
 
 model User {
-  id            String     @id @default(uuid()) @db.Uuid
+  id            String       @id @default(uuid()) @db.Uuid
   name          String
   /// Always stored trimmed and lowercased (the unique constraint is the
   /// last line of defense for concurrent registrations).
-  email         String     @unique
-  emailVerified Boolean    @default(false)
+  email         String       @unique
+  emailVerified Boolean      @default(false)
   image         String?
   /// Null while the profile is incomplete (accounts created with Google that
   /// have not chosen yet). Immutable once set (a database trigger enforces it).
   accountType   AccountType?
   /// Null while incomplete (PROFESSIONAL) and always null for SUPPLIER accounts.
   specialty     Specialty?
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   sessions              Session[]
   accounts              Account[]
@@ -66,11 +66,12 @@ model User {
   decidedMatchLinks     PublicationMatchLink[]
   searchHistory         SearchHistoryEntry[]
 
-  supplierMembership       SupplierMembership?
-  supplierRequests         SupplierRequest[]    @relation("SupplierRequestRequester")
-  decidedSupplierRequests  SupplierRequest[]    @relation("SupplierRequestDecider")
-  sentSupplierInvitations  SupplierInvitation[]
-  registeredSubscriptions  SubscriptionPeriod[]
+  supplierMembership        SupplierMembership?
+  supplierRequests          SupplierRequest[]          @relation("SupplierRequestRequester")
+  decidedSupplierRequests   SupplierRequest[]          @relation("SupplierRequestDecider")
+  sentSupplierInvitations   SupplierInvitation[]
+  registeredSubscriptions   SubscriptionPeriod[]
+  sourcePermissionEvidences SourcePermissionEvidence[]
 
   @@map("users")
 }
@@ -316,31 +317,43 @@ enum TaxStatus {
   UNKNOWN
 }
 
+/// Availability exactly as the source declares it. The derived presentation
+/// state (CONFIRMED / REPORTED / UNKNOWN / STALE, HU-035) is computed when an
+/// offer is read, because it depends on time and on the latest sync run.
 enum StockState {
   IN_STOCK
   OUT_OF_STOCK
+  BACKORDER
   UNKNOWN
 }
 
+/// Why a PUBLIC source may be indexed (HU-030): written permission of the
+/// supplier, or terms of use that do not forbid indexing plus a robots.txt
+/// that allows the product paths.
+enum PermissionBasis {
+  WRITTEN_PERMISSION
+  TERMS_AND_ROBOTS
+}
+
 model Supplier {
-  id        String         @id @default(uuid()) @db.Uuid
+  id                  String            @id @default(uuid()) @db.Uuid
   /// Legal name (razón social) for suppliers created from a request.
-  name      String
-  kind      SupplierKind
-  status    SupplierStatus @default(ACTIVE)
+  name                String
+  kind                SupplierKind
+  status              SupplierStatus    @default(ACTIVE)
   /// Normalized company RUT. Unique among suppliers: it is what makes "this
   /// company is already registered" a database guarantee (HU-038/HU-039).
-  rut          String?          @unique
-  website      String?
-  contactName  String?
-  contactPhone String?
-  platform     SupplierPlatform?
+  rut                 String?           @unique
+  website             String?
+  contactName         String?
+  contactPhone        String?
+  platform            SupplierPlatform?
   /// True for suppliers whose status follows their subscription periods
   /// (created by an approved request, HU-039). Legacy suppliers created by
   /// the admin CLI are never touched by the subscription sweep.
-  subscriptionManaged Boolean @default(false)
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
+  subscriptionManaged Boolean           @default(false)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   sources                 Source[]
   publications            Publication[]
@@ -354,48 +367,104 @@ model Supplier {
 }
 
 model Source {
-  id                   String     @id @default(uuid()) @db.Uuid
-  supplierId           String     @db.Uuid
-  supplier             Supplier   @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  id                   String       @id @default(uuid()) @db.Uuid
+  supplierId           String       @db.Uuid
+  supplier             Supplier     @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   name                 String
   kind                 SourceKind
   /// Private integrations (authorized connectors) stop being current when the
   /// supplier is suspended; public sources are not affected.
-  isPrivateIntegration Boolean    @default(false)
+  isPrivateIntegration Boolean      @default(false)
   /// Lifecycle state (HU-030). Existing and file-import sources are ACTIVE;
   /// the subscription sweep moves private integrations ACTIVE <-> SUSPENDED
   /// and a disconnect leaves them REVOKED. 7b builds the rest on top of it.
   status               SourceStatus @default(ACTIVE)
-  createdAt            DateTime   @default(now())
-  updatedAt            DateTime   @updatedAt
+  /// Why the source is in its current state (pause reason, robots.txt, ...).
+  statusReason         String?
+  statusChangedAt      DateTime?
+  /// Normalized https host (lowercase, no port or path, punycode). Null for
+  /// sources registered before 7b. A partial unique index (see the migration)
+  /// allows one PUBLIC source per domain; a private integration may share it.
+  domain               String?
+  /// Sync policy of the source (HU-030): see the domain `SyncPolicy` type.
+  syncPolicy           Json         @default("{}")
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 
-  syncRuns     SyncRun[]
-  publications Publication[]
-  credential   SourceCredential?
-  syncRequests SyncRequest[]
+  syncRuns           SyncRun[]
+  publications       Publication[]
+  credential         SourceCredential?
+  syncRequests       SyncRequest[]
+  permissionEvidence SourcePermissionEvidence[]
+  staffNotifications StaffNotification[]
 
   @@index([supplierId])
+  @@index([domain])
   @@map("sources")
 }
 
+/// Verified evidence that a PUBLIC source may be indexed (HU-030). Append-only
+/// history: the current evidence is the latest row.
+model SourcePermissionEvidence {
+  id           String          @id @default(uuid()) @db.Uuid
+  sourceId     String          @db.Uuid
+  source       Source          @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  basis        PermissionBasis
+  /// Free text or URL of the evidence (never a secret).
+  reference    String
+  /// When a person verified it.
+  verifiedAt   DateTime
+  verifiedById String?         @db.Uuid
+  verifiedBy   User?           @relation(fields: [verifiedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+
+  @@index([sourceId, verifiedAt])
+  @@map("source_permission_evidence")
+}
+
+/// One row per notification sent to the staff (HU-036). It is what limits the
+/// emails to one per source and reason every 24 hours.
+model StaffNotification {
+  id            String   @id @default(uuid()) @db.Uuid
+  sourceId      String   @db.Uuid
+  source        Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  reason        String
+  /// Short code quoted in the email so the staff can find the source and run.
+  referenceCode String   @unique
+  sentAt        DateTime
+  recipients    Int
+
+  @@index([sourceId, reason, sentAt])
+  @@map("staff_notifications")
+}
+
 model SyncRun {
-  id         String        @id @default(uuid()) @db.Uuid
-  sourceId   String        @db.Uuid
-  source     Source        @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  status     SyncRunStatus @default(RUNNING)
-  startedAt  DateTime      @default(now())
-  finishedAt DateTime?
+  id          String        @id @default(uuid()) @db.Uuid
+  sourceId    String        @db.Uuid
+  source      Source        @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  status      SyncRunStatus @default(RUNNING)
+  startedAt   DateTime      @default(now())
+  finishedAt  DateTime?
   /// Whether the feed reported that it delivered the whole source.
-  complete   Boolean       @default(false)
-  itemsSeen  Int           @default(0)
-  created    Int           @default(0)
-  updated    Int           @default(0)
-  unchanged  Int           @default(0)
-  invalid    Int           @default(0)
-  versions   Int           @default(0)
-  missing    Int           @default(0)
+  complete    Boolean       @default(false)
+  itemsSeen   Int           @default(0)
+  created     Int           @default(0)
+  updated     Int           @default(0)
+  unchanged   Int           @default(0)
+  invalid     Int           @default(0)
+  versions    Int           @default(0)
+  missing     Int           @default(0)
   /// Short error class for FAILED runs; never raw content.
-  errorCode  String?
+  errorCode   String?
+  /// 1-based attempt of its job (HU-036); every attempt is its own run.
+  attempt     Int           @default(1)
+  durationMs  Int?
+  /// Items that could not be processed, and their codes with counts
+  /// ({ "MAPPING_FAILED": 2 }). Never content or credentials.
+  errors      Int           @default(0)
+  errorCodes  Json          @default("{}")
+  /// TRANSIENT, PERMANENT or UNKNOWN for FAILED runs.
+  failureKind String?
 
   versionsWritten  PublicationVersion[]
   seenPublications Publication[]        @relation("PublicationLastSeenRun")
@@ -453,6 +522,8 @@ model Publication {
   brandRaw         String?
   /// Hash of the latest stored original content.
   contentHash      String
+  /// Version of the connector mapper that derived the current fields (HU-037).
+  mapperVersion    String?
   /// Strong identifiers exactly as declared by the source (HU-027). They are
   /// normalized (digits only, check digit) only when matching.
   gtin             String?
@@ -513,6 +584,13 @@ model PublicationVersion {
   contentHash   String
   /// The content exactly as it arrived from the source.
   raw           Json
+  /// Provenance (HU-037); null only for versions stored before 7b.
+  sourceKind    SourceKind?
+  /// Endpoint or URL queried (never with credentials).
+  endpoint      String?
+  apiVersion    String?
+  fetchedAt     DateTime?
+  mapperVersion String?
   createdAt     DateTime    @default(now())
 
   @@index([publicationId, createdAt])
@@ -536,6 +614,11 @@ model Offer {
   /// Stock exactly as reported (text), plus its derived state.
   stockReported    String?
   stockState       StockState  @default(UNKNOWN)
+  /// Exact quantity when the source gives one. Stored for the staff only: it
+  /// is NEVER returned to professionals or anonymous visitors (HU-035).
+  stockQuantity    Decimal?    @db.Decimal(24, 6)
+  /// The source tracks inventory for this item (quantity is verifiable).
+  inventoryTracked Boolean     @default(false)
   /// Shipping as declared by the source; null means "to confirm with the supplier".
   shipping         String?
   verifiedAt       DateTime
@@ -887,30 +970,30 @@ enum SupplierInvitationStatus {
 /// Commercial request of a SUPPLIER account (HU-038). A partial unique index
 /// (see the migration) allows one PENDING request per requester.
 model SupplierRequest {
-  id            String                @id @default(uuid()) @db.Uuid
-  requesterId   String                @db.Uuid
-  requester     User                  @relation("SupplierRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
-  legalName     String
+  id              String                @id @default(uuid()) @db.Uuid
+  requesterId     String                @db.Uuid
+  requester       User                  @relation("SupplierRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  legalName       String
   /// Normalized RUT of the company ("76123456-0").
-  rut           String
-  website       String
-  contactName   String
-  contactPhone  String
-  platform      SupplierPlatform
-  message       String?
-  status        SupplierRequestStatus @default(PENDING)
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
-  decidedAt     DateTime?
-  decidedById   String?               @db.Uuid
-  decidedBy     User?                 @relation("SupplierRequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  rut             String
+  website         String
+  contactName     String
+  contactPhone    String
+  platform        SupplierPlatform
+  message         String?
+  status          SupplierRequestStatus @default(PENDING)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  decidedAt       DateTime?
+  decidedById     String?               @db.Uuid
+  decidedBy       User?                 @relation("SupplierRequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
   /// Internal note of an approval (never sent to the requester).
-  decisionNote  String?
+  decisionNote    String?
   /// Reason of a rejection (sent to the requester).
   rejectionReason String?
   /// The supplier created when the request was approved.
-  supplierId    String?               @db.Uuid
-  supplier      Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierId      String?               @db.Uuid
+  supplier        Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([requesterId, createdAt])
@@ -1005,12 +1088,12 @@ model SourceCredential {
 /// worker drains it into the `catalog.sync-run` queue. Requests of a source
 /// that is not yet enqueued are de-duplicated.
 model SyncRequest {
-  id          String    @id @default(uuid()) @db.Uuid
-  sourceId    String    @db.Uuid
-  source      Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
-  reason      String
-  createdAt   DateTime  @default(now())
-  enqueuedAt  DateTime?
+  id         String    @id @default(uuid()) @db.Uuid
+  sourceId   String    @db.Uuid
+  source     Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  reason     String
+  createdAt  DateTime  @default(now())
+  enqueuedAt DateTime?
 
   @@index([enqueuedAt, createdAt])
   @@map("sync_requests")
