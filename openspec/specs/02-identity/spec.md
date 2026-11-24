@@ -6,16 +6,27 @@ Identidad y organizaciones: registro, sesiones, recuperación de cuenta, clínic
 ## Requirements
 
 ### Requirement: HU-007 Registro local
-El sistema SHALL registrar a un profesional con nombre, email, especialidad odontológica y contraseña segura, y SHALL exigir verificación de correo antes de permitir el acceso.
+El sistema SHALL registrar cuentas de tipo PROFESSIONAL (con especialidad odontológica) o SUPPLIER (sin especialidad) con nombre, email y contraseña segura, y SHALL exigir verificación de correo antes de permitir el acceso.
 
 El catálogo de especialidades está definido en `docs/DECISIONS.md` (23-11-2026).
 
 #### Scenario: Registro válido
 - **GIVEN** un visitante sin cuenta
-- **WHEN** envía nombre, email, especialidad válida y contraseña que cumple la política
-- **THEN** se crea una cuenta en estado no verificado
+- **WHEN** elige el tipo PROFESSIONAL y envía nombre, email, especialidad válida y contraseña que cumple la política
+- **THEN** se crea una cuenta PROFESSIONAL en estado no verificado
 - **AND** se envía un correo con un enlace de verificación
 - **AND** la respuesta es genérica («Revisa tu correo para continuar»)
+
+#### Scenario: Registro de proveedor
+- **GIVEN** un visitante sin cuenta
+- **WHEN** elige el tipo SUPPLIER y envía nombre, email y contraseña que cumple la política, sin especialidad
+- **THEN** se crea una cuenta SUPPLIER en estado no verificado, con la misma verificación de correo
+- **AND** la cuenta solo puede enviar una solicitud de proveedor (HU-038) y, si es aprobada, usar el panel del proveedor; no puede buscar con historial, crear clínicas ni unirse a ellas
+
+#### Scenario: Tipo de cuenta inmutable
+- **GIVEN** una cuenta registrada
+- **WHEN** su titular intenta cambiar el tipo de cuenta
+- **THEN** se rechaza; para usar el otro tipo debe registrar otra cuenta con otro email
 
 #### Scenario: Email ya registrado
 - **GIVEN** una cuenta existente con ese email
@@ -31,7 +42,7 @@ El catálogo de especialidades está definido en `docs/DECISIONS.md` (23-11-2026
 
 #### Scenario: Datos incompletos o especialidad inválida
 - **GIVEN** un visitante sin cuenta
-- **WHEN** omite un campo obligatorio, envía un email mal formado o una especialidad fuera del catálogo
+- **WHEN** omite un campo obligatorio (incluido el tipo de cuenta, o la especialidad si es PROFESSIONAL), envía un email mal formado o una especialidad fuera del catálogo
 - **THEN** se rechaza con un error por campo
 - **AND** no se crea la cuenta
 
@@ -75,7 +86,7 @@ El sistema SHALL permitir autenticarse con Google mediante OIDC validado y SHALL
 - **GIVEN** un usuario sin cuenta en DentSupply
 - **WHEN** se autentica con Google y Google informa el email como verificado
 - **THEN** se crea una cuenta verificada asociada a esa identidad de Google
-- **AND** antes de usar la plataforma debe completar su especialidad odontológica
+- **AND** antes de usar la plataforma debe elegir el tipo de cuenta y, si es PROFESSIONAL, completar su especialidad odontológica
 
 #### Scenario: Ingreso recurrente
 - **GIVEN** una cuenta ya vinculada a una identidad de Google
@@ -270,6 +281,11 @@ El sistema SHALL permitir a un profesional verificado crear una clínica, de la 
 - **THEN** la clínica queda creada y el creador es su miembro con rol ADMIN
 - **AND** se registra un evento de auditoría
 
+#### Scenario: Cuenta de proveedor
+- **GIVEN** una cuenta SUPPLIER
+- **WHEN** intenta crear una clínica
+- **THEN** el backend lo rechaza sin crear nada
+
 #### Scenario: RUT de la clínica
 - **GIVEN** un profesional que crea o edita una clínica
 - **WHEN** informa un RUT
@@ -316,6 +332,11 @@ El sistema SHALL permitir a un ADMIN invitar por correo a una clínica mediante 
 - **WHEN** el invitado la acepta con sesión iniciada en una cuenta verificada con el mismo email invitado
 - **THEN** pasa a ser miembro con el rol indicado y el enlace queda inutilizable
 - **AND** no obtiene acceso a búsquedas, listas, documentos ni RFQ de otros miembros
+
+#### Scenario: Invitación a una cuenta de proveedor
+- **GIVEN** una invitación vigente a un email que pertenece a una cuenta SUPPLIER
+- **WHEN** esa cuenta intenta aceptarla
+- **THEN** se rechaza indicando que solo las cuentas de profesional pueden unirse a una clínica, y la invitación sigue pendiente
 
 #### Scenario: Invitado sin cuenta
 - **GIVEN** una invitación vigente a un email sin cuenta
