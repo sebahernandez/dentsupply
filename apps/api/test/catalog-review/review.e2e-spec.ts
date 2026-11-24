@@ -103,6 +103,28 @@ describe('HU-029 Sin rol de revisión', () => {
   });
 });
 
+describe('HU-029 Capacidades del usuario (navegación web)', () => {
+  it('informa solo del propio usuario: revisor sí, profesional no, anónimo 401', async () => {
+    const asReviewer = await reviewer
+      .req('get', '/me/capabilities')
+      .expect(200);
+    expect(asReviewer.body).toEqual({ catalogReview: true });
+    const asProfessional = await professional
+      .req('get', '/me/capabilities')
+      .expect(200);
+    expect(asProfessional.body).toEqual({ catalogReview: false });
+    await t.http().get('/me/capabilities').expect(401);
+  });
+
+  it('se evalúa en cada solicitud: revocar el rol surte efecto de inmediato', async () => {
+    await t.prisma.platformRoleAssignment.deleteMany({
+      where: { userId: reviewer.userId },
+    });
+    const res = await reviewer.req('get', '/me/capabilities').expect(200);
+    expect(res.body).toEqual({ catalogReview: false });
+  });
+});
+
 describe('HU-029 Cola de revisión', () => {
   it('el revisor ve cada publicación señalada con sus motivos, paginada', async () => {
     const res = await reviewer

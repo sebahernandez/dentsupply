@@ -80,6 +80,22 @@ export interface NormalizationView {
   contentUnit: BaseUnit | null;
 }
 
+export interface OfferView {
+  /** Exact price per pack as a decimal string; null = "Precio por consultar". */
+  price: string | null;
+  currency: string | null;
+  /** The currency text as declared when it is not a valid ISO code. */
+  currencyDeclared: string | null;
+  taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  /** Stock exactly as the source reported it. */
+  stockReported: string | null;
+  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  /** Null = "to confirm with the supplier". */
+  shipping: string | null;
+  verifiedAt: string;
+  validFrom: string;
+}
+
 export interface PublicationReviewDetail {
   publication: {
     id: string;
@@ -101,8 +117,16 @@ export interface PublicationReviewDetail {
     automatic: NormalizationView;
     override: NormalizationView;
     effective: NormalizationView;
+    /** Brand slugs (readable form of the brand ids above). */
+    brand: {
+      automatic: string | null;
+      override: string | null;
+      effective: string | null;
+    };
     resolvedReasons: string[];
   };
+  /** The current offer exactly as the source declared it; null if none. */
+  offer: OfferView | null;
   reasons: { code: ReviewReason; label: string }[];
   reports: {
     count: number;
@@ -267,6 +291,9 @@ export class ReviewService {
       include: {
         supplier: { select: { name: true } },
         source: { select: { name: true } },
+        brand: { select: { slug: true } },
+        overrideBrand: { select: { slug: true } },
+        offer: true,
         matchState: true,
         reports: { where: { resolvedAt: null }, orderBy: { createdAt: 'asc' } },
         matchLinks: {
@@ -325,8 +352,26 @@ export class ReviewService {
         automatic,
         override,
         effective: effectiveNormalization(automatic, override),
+        brand: {
+          automatic: row.brand?.slug ?? null,
+          override: row.overrideBrand?.slug ?? null,
+          effective: row.overrideBrand?.slug ?? row.brand?.slug ?? null,
+        },
         resolvedReasons: row.reviewResolved,
       },
+      offer: row.offer
+        ? {
+            price: decimalOut(row.offer.price),
+            currency: row.offer.currency,
+            currencyDeclared: row.offer.currencyDeclared,
+            taxStatus: row.offer.taxStatus,
+            stockReported: row.offer.stockReported,
+            stockState: row.offer.stockState,
+            shipping: row.offer.shipping,
+            verifiedAt: row.offer.verifiedAt.toISOString(),
+            validFrom: row.offer.validFrom.toISOString(),
+          }
+        : null,
       reasons: this.reasonsOf(row).map((code) => ({
         code,
         label: REVIEW_REASON_LABELS[code],

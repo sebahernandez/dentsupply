@@ -43,6 +43,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   INVALID_INVITATION:
     'La invitación no es válida: venció, fue revocada, ya se usó o el enlace fue alterado.',
   INVITATION_NOT_PENDING: 'La invitación ya no está pendiente.',
+  REASON_REQUIRED: 'El motivo es obligatorio.',
+  REASON_TOO_LONG: 'El motivo no puede superar los 500 caracteres.',
+  COMMENT_TOO_LONG: 'El comentario no puede superar los 1000 caracteres.',
+  INVALID_CORRECTION:
+    'La corrección no es válida. Revisa los datos ingresados.',
+  VARIANT_NOT_FOUND: 'La variante elegida no existe o ya no está vigente.',
+  NOTHING_TO_REVERT: 'No hay una decisión manual que revertir.',
   INVITATION_EMAIL_MISMATCH:
     'Esta invitación fue enviada a otro correo. Inicia sesión con una cuenta verificada con el correo invitado.',
 };

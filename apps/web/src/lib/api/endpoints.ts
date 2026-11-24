@@ -1,14 +1,19 @@
 import { apiRequest, type RequestOptions } from './client';
 import type {
+  Capabilities,
   Clinic,
   ClinicRole,
   Invitation,
   InvitationLookup,
   Member,
   MyClinic,
+  NormalizationCorrectionInput,
   Profile,
+  PublicationReviewDetail,
+  QueuePage,
   SessionSummary,
   SpecialtyOption,
+  VariantOption,
 } from './types';
 
 type Opts = Pick<RequestOptions, 'signal'>;
@@ -129,4 +134,65 @@ export const api = {
     }),
   rejectInvitation: (token: string) =>
     post<void>('/invitations/reject', { token }),
+
+  // Catalog review (HU-029). Staff only; everyone else gets a 404.
+  capabilities: (opts?: Opts) =>
+    apiRequest<Capabilities>('/me/capabilities', opts),
+  reviewQueue: (
+    input: { limit?: number; cursor?: string | null },
+    opts?: Opts,
+  ) => {
+    const query = new URLSearchParams();
+    if (input.limit !== undefined) query.set('limit', String(input.limit));
+    if (input.cursor) query.set('cursor', input.cursor);
+    const suffix = query.size > 0 ? `?${query.toString()}` : '';
+    return apiRequest<QueuePage>(`/catalog-review/queue${suffix}`, opts);
+  },
+  reviewVariants: (search: string, opts?: Opts) => {
+    const query = search.trim()
+      ? `?search=${encodeURIComponent(search.trim())}`
+      : '';
+    return apiRequest<{ variants: VariantOption[] }>(
+      `/catalog-review/variants${query}`,
+      opts,
+    );
+  },
+  reviewPublication: (publicationId: string, opts?: Opts) =>
+    apiRequest<PublicationReviewDetail>(
+      `/catalog-review/publications/${publicationId}`,
+      opts,
+    ),
+  setPublicationLink: (
+    publicationId: string,
+    input:
+      | { variantId: string; level: 'EXACT' | 'POSSIBLE'; reason: string }
+      | { variantId: null; reason: string },
+  ) =>
+    apiRequest<PublicationReviewDetail>(
+      `/catalog-review/publications/${publicationId}/link`,
+      { method: 'PUT', body: input },
+    ),
+  correctNormalization: (
+    publicationId: string,
+    input: NormalizationCorrectionInput,
+  ) =>
+    apiRequest<PublicationReviewDetail>(
+      `/catalog-review/publications/${publicationId}/normalization`,
+      { method: 'PUT', body: input },
+    ),
+  revertDecision: (
+    publicationId: string,
+    input: { target: 'LINK' | 'NORMALIZATION'; reason: string },
+  ) =>
+    post<PublicationReviewDetail>(
+      `/catalog-review/publications/${publicationId}/revert`,
+      input,
+    ),
+
+  // Professional report of an incorrect match (HU-029)
+  reportMatch: (publicationId: string, input: { comment?: string }) =>
+    post<{ reported: boolean }>(
+      `/catalog/publications/${publicationId}/report`,
+      input,
+    ),
 };

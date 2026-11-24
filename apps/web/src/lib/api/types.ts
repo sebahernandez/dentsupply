@@ -66,3 +66,174 @@ export interface Invitation {
 
 export type InvitationLookup =
   { valid: true; clinicName: string; role: ClinicRole } | { valid: false };
+
+// ---------------------------------------------------------------------------
+// Catalog review (HU-029). Mirrors apps/api/src/catalog-review.
+// ---------------------------------------------------------------------------
+
+export interface Capabilities {
+  catalogReview: boolean;
+}
+
+export type ReviewReasonCode =
+  | 'UNKNOWN_PACK_SIZE'
+  | 'AMBIGUOUS_PRESENTATION'
+  | 'AMBIGUOUS_PRICE'
+  | 'IDENTIFIER_CONFLICT'
+  | 'TIE'
+  | 'USER_REPORTED';
+
+export type NormalizationReason = Extract<
+  ReviewReasonCode,
+  'UNKNOWN_PACK_SIZE' | 'AMBIGUOUS_PRESENTATION' | 'AMBIGUOUS_PRICE'
+>;
+
+export type MatchLevel = 'EXACT' | 'POSSIBLE';
+export type LinkOrigin = 'AUTO' | 'MANUAL';
+export type BaseUnit = 'G' | 'ML' | 'MM' | 'UNIT';
+
+export interface ReviewReasonItem {
+  code: ReviewReasonCode;
+  label: string;
+}
+
+export interface LinkSummary {
+  variantKey: string | null;
+  level: MatchLevel | null;
+  origin: LinkOrigin;
+}
+
+export interface QueueItem {
+  publicationId: string;
+  title: string | null;
+  sku: string | null;
+  brandRaw: string | null;
+  status: string;
+  supplierName: string;
+  sourceName: string;
+  firstImportedAt: string;
+  reasons: ReviewReasonItem[];
+  /** How many professionals reported it. Never who. */
+  reportCount: number;
+  reportComments: string[];
+  currentLink: LinkSummary | null;
+}
+
+export interface QueuePage {
+  items: QueueItem[];
+  nextCursor: string | null;
+}
+
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+export interface LinkHistoryEntry {
+  id: string;
+  variant: { id: string; key: string } | null;
+  level: MatchLevel | null;
+  origin: LinkOrigin;
+  /** Matcher evidence (AUTO) or `{ rule: 'MANUAL', decision }` (MANUAL). */
+  evidence: JsonValue;
+  rulesVersion: string;
+  reason: string | null;
+  decidedBy: { id: string; name: string } | null;
+  validFrom: string;
+  validTo: string | null;
+}
+
+export interface NormalizationView {
+  brandId: string | null;
+  packType: string | null;
+  unitsPerPack: number | null;
+  unitType: string | null;
+  contentPerUnit: string | null;
+  contentUnit: BaseUnit | null;
+}
+
+export interface OfferView {
+  price: string | null;
+  currency: string | null;
+  currencyDeclared: string | null;
+  taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  stockReported: string | null;
+  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  shipping: string | null;
+  verifiedAt: string;
+  validFrom: string;
+}
+
+export interface PublicationReviewDetail {
+  publication: {
+    id: string;
+    title: string | null;
+    sku: string | null;
+    url: string | null;
+    brandRaw: string | null;
+    gtin: string | null;
+    manufacturerCode: string | null;
+    status: string;
+    supplierName: string;
+    sourceName: string;
+    firstImportedAt: string;
+    lastSeenAt: string;
+  };
+  normalization: {
+    normalizerVersion: string;
+    brandMatch: string;
+    automatic: NormalizationView;
+    override: NormalizationView;
+    effective: NormalizationView;
+    brand: {
+      automatic: string | null;
+      override: string | null;
+      effective: string | null;
+    };
+    resolvedReasons: string[];
+  };
+  offer: OfferView | null;
+  reasons: ReviewReasonItem[];
+  reports: {
+    count: number;
+    comments: { comment: string; createdAt: string }[];
+  };
+  matchState: {
+    outcome: string;
+    reasons: string[];
+    detail: JsonValue;
+    rulesVersion: string;
+    evaluatedAt: string;
+  } | null;
+  /** Newest first; the current link has `validTo: null`. */
+  links: LinkHistoryEntry[];
+  /** Immutable originals, newest first. Render as text only. */
+  versions: {
+    id: string;
+    syncRunId: string;
+    contentHash: string;
+    createdAt: string;
+    raw: JsonValue;
+  }[];
+}
+
+export interface VariantOption {
+  id: string;
+  key: string;
+  attributes: Record<string, unknown>;
+  product: {
+    key: string;
+    name: string;
+    line: string;
+    brand: string;
+    category: string;
+  };
+}
+
+export interface NormalizationCorrectionInput {
+  unitsPerPack?: number;
+  packType?: string;
+  unitType?: string;
+  content?: { amount: string; unit: BaseUnit };
+  brandSlug?: string;
+  resolves?: NormalizationReason[];
+  reason: string;
+}

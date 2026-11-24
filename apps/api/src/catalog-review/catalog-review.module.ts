@@ -9,6 +9,7 @@ import {
 import { PRISMA } from '../database.module.js';
 import { CatalogReportsController } from './catalog-reports.controller.js';
 import { CatalogReviewController } from './catalog-review.controller.js';
+import { MeCapabilitiesController } from './me-capabilities.controller.js';
 import { PlatformRoleGuard } from './platform-role.guard.js';
 
 /**
@@ -17,7 +18,11 @@ import { PlatformRoleGuard } from './platform-role.guard.js';
  * and authorization only.
  */
 @Module({
-  controllers: [CatalogReviewController, CatalogReportsController],
+  controllers: [
+    CatalogReviewController,
+    CatalogReportsController,
+    MeCapabilitiesController,
+  ],
   providers: [
     {
       provide: PlatformRoles,

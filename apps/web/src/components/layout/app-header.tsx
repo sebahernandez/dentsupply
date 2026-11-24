@@ -9,6 +9,8 @@ export interface AppHeaderProps {
   onSignOut: () => void;
   /** Hide the section links (onboarding only offers sign out). */
   minimal?: boolean;
+  /** Staff only: the catalog review entry. */
+  showCatalogReview?: boolean;
 }
 
 const LINKS = [
@@ -22,7 +24,11 @@ export function AppHeader({
   signingOut,
   onSignOut,
   minimal = false,
+  showCatalogReview = false,
 }: AppHeaderProps) {
+  const links = showCatalogReview
+    ? [...LINKS, { href: '/catalog-review', label: 'Revisión de catálogo' }]
+    : LINKS;
   return (
     <header className="border-b">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
@@ -31,7 +37,7 @@ export function AppHeader({
         </Link>
         {minimal ? null : (
           <nav aria-label="Principal" className="flex gap-1">
-            {LINKS.map((link) => {
+            {links.map((link) => {
               const active = currentPath.startsWith(link.href);
               return (
                 <Link

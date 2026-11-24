@@ -196,6 +196,12 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     path: (ids) => `/catalog-review/publications/${ids.publicationId}/revert`,
     body: () => ({ target: 'LINK', reason: 'Intento de prueba' }),
   },
+  // --- capabilities of the caller (never takes an id) ---
+  {
+    route: 'GET /me/capabilities',
+    kind: 'self-only',
+    path: () => '/me/capabilities',
+  },
   // --- professional reports (any verified professional; acts as the caller) ---
   {
     route: 'POST /catalog/publications/:publicationId/report',

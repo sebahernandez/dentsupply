@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { cn } from '@/lib/utils';
 
 interface FieldFrameProps {
   label: string;
@@ -92,6 +93,36 @@ export function SelectField({
         >
           {children}
         </NativeSelect>
+      )}
+    </FieldFrame>
+  );
+}
+
+type TextAreaFieldProps = Omit<ComponentProps<'textarea'>, 'id'> & {
+  name: string;
+  label: string;
+  error?: string;
+  hint?: string;
+};
+
+export function TextAreaField({
+  label,
+  error,
+  hint,
+  className,
+  ...textareaProps
+}: TextAreaFieldProps) {
+  return (
+    <FieldFrame label={label} error={error} hint={hint}>
+      {(a11y) => (
+        <textarea
+          {...textareaProps}
+          {...a11y}
+          className={cn(
+            'min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30',
+            className,
+          )}
+        />
       )}
     </FieldFrame>
   );

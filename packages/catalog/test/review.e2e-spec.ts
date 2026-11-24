@@ -127,6 +127,45 @@ describe('HU-029 Cola de revisión', () => {
   });
 });
 
+describe('HU-029 Oferta y marca en el detalle', () => {
+  it('expone la oferta tal como la declara la fuente y la marca en forma legible', async () => {
+    const complete = await importAndMatch('of1', {
+      title: 'Anestesia Ejemplo 2% caja 50 carpules 1,8 ml',
+      price: '12990',
+      currency: 'CLP',
+      priceIncludesTax: true,
+      stock: 25,
+    });
+    const detail = await h.review.getPublication(complete);
+    expect(detail.offer).toMatchObject({
+      price: '12990',
+      currency: 'CLP',
+      taxStatus: 'INCLUDED',
+      stockReported: '25',
+      stockState: 'IN_STOCK',
+      shipping: null,
+    });
+    expect(detail.normalization.brand).toEqual({
+      automatic: 'marca-ejemplo-a',
+      override: null,
+      effective: 'marca-ejemplo-a',
+    });
+
+    const unknown = await importAndMatch('of2', {
+      title: 'Caja x 50 carpules x 100',
+      price: '12.990',
+      priceIncludesTax: undefined,
+      stock: undefined,
+    });
+    expect((await h.review.getPublication(unknown)).offer).toMatchObject({
+      price: null,
+      taxStatus: 'UNKNOWN',
+      stockState: 'UNKNOWN',
+      shipping: null,
+    });
+  });
+});
+
 describe('HU-029 Corregir una asociación', () => {
   it('asocia a una variante con un nivel y la auditoría registra quién, cuándo, el estado anterior, el nuevo y el motivo', async () => {
     const id = await importAndMatch('c1', {
