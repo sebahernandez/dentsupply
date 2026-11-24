@@ -136,24 +136,47 @@ El sistema SHALL relacionar cada publicación con a lo sumo una variante de un p
 - **THEN** se crean o actualizan productos y variantes de forma idempotente, y cada cambio queda auditado
 
 ### Requirement: HU-027 Coincidencias
-El sistema SHALL cumplir: EXACT, POSSIBLE, ALTERNATIVE; ninguna alternativa es equivalencia clínica automática.
+El sistema SHALL clasificar la relación entre una publicación y una variante canónica como EXACT, POSSIBLE o ALTERNATIVE mediante reglas explicables, independientes de si el proveedor paga, y SHALL NOT tratar una ALTERNATIVE como equivalente clínico.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: EXACT por identificador fuerte
+- **GIVEN** una publicación cuyo código de barras (GTIN/EAN), o cuyo código de fabricante junto con la marca normalizada, coincide con una variante
+- **WHEN** no hay ningún atributo clínico que lo contradiga
+- **THEN** la relación es EXACT y la evidencia indica el identificador coincidente
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «coincidencias»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: EXACT por atributos completos
+- **GIVEN** una publicación sin identificador fuerte
+- **WHEN** coinciden la marca, la línea de producto y todos los atributos clínicos de la variante, todos declarados en la publicación
+- **THEN** la relación es EXACT y la evidencia lista los atributos comparados
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: POSSIBLE por atributos sin confirmar
+- **GIVEN** una publicación con la misma marca y línea de producto que la variante
+- **WHEN** ningún atributo clínico se contradice, pero al menos uno no está declarado
+- **THEN** la relación es POSSIBLE y la evidencia indica qué atributos no se pudieron confirmar
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: ALTERNATIVE por categoría
+- **GIVEN** una variante de otro producto o marca que pertenece a la misma categoría funcional asignada por el staff
+- **WHEN** se muestran alternativas para la variante buscada
+- **THEN** se clasifica como ALTERNATIVE, con la advertencia de que no es un equivalente clínico
+
+#### Scenario: Contradicción descarta
+- **GIVEN** una publicación con un atributo clínico declarado que contradice a la variante, por ejemplo otro tono o concentración
+- **WHEN** se evalúa contra esa variante
+- **THEN** no se clasifica como EXACT ni POSSIBLE de esa variante
+
+#### Scenario: Identificador en conflicto
+- **GIVEN** una publicación cuyo identificador fuerte coincide con una variante, pero cuya marca o algún atributo clínico declarado la contradice
+- **WHEN** se evalúa
+- **THEN** no se relaciona automáticamente y queda señalada para revisión según HU-029
+
+#### Scenario: Empate entre candidatas
+- **GIVEN** una publicación que cumple las mismas reglas para más de una variante
+- **WHEN** se evalúa
+- **THEN** no se relaciona con ninguna automáticamente y queda señalada para revisión
+
+#### Scenario: Neutralidad
+- **GIVEN** dos publicaciones con los mismos datos, una de un proveedor asociado de pago y otra de un proveedor externo
+- **WHEN** se clasifican
+- **THEN** obtienen el mismo nivel de coincidencia
 
 ### Requirement: HU-028 Ofertas
 El sistema SHALL cumplir: Conservar precio, moneda, base de unidad, fecha, stock informado y despacho desconocido.
