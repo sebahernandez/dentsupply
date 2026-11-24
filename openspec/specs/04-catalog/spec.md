@@ -179,24 +179,43 @@ El sistema SHALL clasificar la relación entre una publicación y una variante c
 - **THEN** obtienen el mismo nivel de coincidencia
 
 ### Requirement: HU-028 Ofertas
-El sistema SHALL cumplir: Conservar precio, moneda, base de unidad, fecha, stock informado y despacho desconocido.
+El sistema SHALL conservar de cada oferta su precio, moneda, base de precio, situación de impuestos, fecha de verificación, stock informado y despacho, tal como los declara la fuente, y SHALL NOT completar con supuestos ningún dato ausente.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Oferta completa
+- **GIVEN** una publicación con precio, moneda y stock declarados
+- **WHEN** se importa
+- **THEN** la oferta guarda el precio exacto, la moneda en código ISO, que el precio es por envase, la fecha de verificación y el stock tal como fue informado
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «ofertas»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Precio por unidad solo si es exacto
+- **GIVEN** una oferta cuyas unidades por envase son conocidas según HU-025
+- **WHEN** se calcula su precio por unidad
+- **THEN** se obtiene dividiendo el precio por las unidades por envase, sin redondeos intermedios
+- **AND** si las unidades por envase son desconocidas, el precio por unidad no se calcula
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Precio ausente o cero
+- **GIVEN** una publicación sin precio, o con precio cero o negativo
+- **WHEN** se importa
+- **THEN** la oferta queda con precio desconocido y se muestra «Precio por consultar»
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Impuestos según la fuente
+- **GIVEN** una publicación que declara si su precio incluye IVA, o que no lo declara
+- **WHEN** se importa
+- **THEN** se guarda «incluye IVA», «no incluye IVA» o «desconocido», nunca un supuesto
+
+#### Scenario: Moneda sin conversión
+- **GIVEN** ofertas en monedas distintas
+- **WHEN** se comparan
+- **THEN** no se convierten entre sí y solo se comparan precios de la misma moneda
+
+#### Scenario: Despacho desconocido
+- **GIVEN** cualquier oferta
+- **WHEN** se muestra
+- **THEN** el despacho aparece como «por confirmar con el proveedor», salvo que la fuente lo declare, y nunca se suma a un total
+
+#### Scenario: Historial de la oferta
+- **GIVEN** una oferta cuyo precio, stock o situación de impuestos cambia en una sincronización
+- **WHEN** se actualiza
+- **THEN** se conserva el valor anterior con su fecha, y la oferta vigente muestra el nuevo
 
 ### Requirement: HU-029 Revisión
 El sistema SHALL cumplir: Permitir corregir asociaciones con auditoría y sin alterar datos originales.
