@@ -308,24 +308,32 @@ El sistema SHALL ejecutar las sincronizaciones como trabajos asíncronos, SHALL 
 - **AND** se envía como máximo un aviso por fuente y motivo cada 24 horas
 
 ### Requirement: HU-037 Procedencia
-El sistema SHALL cumplir: Preservar atributos originales y origen antes de normalizar.
+El sistema SHALL guardar el contenido de cada fuente exactamente como se recibió, junto con su origen técnico, antes de cualquier transformación, y SHALL poder volver a derivar todos los datos a partir de ese contenido.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Original antes de transformar
+- **GIVEN** un producto recibido de Shopify, WooCommerce o una fuente pública
+- **WHEN** se procesa
+- **THEN** se guarda primero el contenido tal como llegó (la respuesta GraphQL, el JSON de WooCommerce o el bloque schema.org), y recién después se mapea y normaliza
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «procedencia»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Origen técnico
+- **GIVEN** cualquier versión guardada
+- **WHEN** se consulta su procedencia
+- **THEN** indica el tipo de fuente, el endpoint o la URL consultada, la versión de API cuando aplica, la fecha de la solicitud, la ejecución de sincronización y la versión del mapeador del conector
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Volver a derivar desde el original
+- **GIVEN** un error corregido en el mapeador de un conector
+- **WHEN** se ejecuta el remapeo para esa fuente
+- **THEN** los campos de las publicaciones se recalculan desde su contenido original más reciente, sin modificar ninguna versión guardada y respetando las correcciones manuales de HU-029
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Atributos no usados se conservan
+- **GIVEN** un contenido original con campos que el mapeador no utiliza
+- **WHEN** se guarda
+- **THEN** esos campos quedan en el original, disponibles para futuros mapeos
+
+#### Scenario: Sin datos personales de la tienda
+- **GIVEN** un contenido recibido de una integración
+- **WHEN** se guarda
+- **THEN** no contiene datos de clientes ni de pedidos, porque las consultas solo piden productos e inventario
 
 ### Requirement: HU-038 Solicitud de proveedor
 El sistema SHALL cumplir: Recibir solicitud comercial PENDING sin activar privilegios.
