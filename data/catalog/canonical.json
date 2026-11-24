@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "key": "resina-compuesta",
+      "name": "Resina compuesta",
+      "attributes": [
+        {
+          "key": "shade",
+          "label": "Tono",
+          "type": "enum",
+          "values": [
+            { "value": "A1", "aliases": ["A-1"] },
+            { "value": "A2", "aliases": ["A-2"] },
+            { "value": "A3", "aliases": ["A-3"] },
+            { "value": "A3.5", "aliases": ["A3,5", "A-3,5"] }
+          ]
+        },
+        {
+          "key": "contentPerUnit",
+          "label": "Contenido por unidad",
+          "type": "content",
+          "unit": "G"
+        }
+      ]
+    },
+    {
+      "key": "anestesia-local",
+      "name": "Anestesia local",
+      "attributes": [
+        {
+          "key": "concentration",
+          "label": "Concentración",
+          "type": "enum",
+          "values": [
+            { "value": "2%", "aliases": ["2 por ciento"] },
+            { "value": "4%", "aliases": ["4 por ciento"] }
+          ]
+        },
+        {
+          "key": "contentPerUnit",
+          "label": "Contenido por unidad",
+          "type": "content",
+          "unit": "ML"
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "key": "resina-ejemplo-flow",
+      "name": "Resina Ejemplo Flow",
+      "brand": "marca-ejemplo-a",
+      "line": "Ejemplo Flow",
+      "lineAliases": [],
+      "category": "resina-compuesta",
+      "variants": [
+        {
+          "key": "resina-ejemplo-flow-a1-4g",
+          "attributes": {
+            "shade": "A1",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": { "gtin": ["7800000000023"], "manufacturerCodes": [] }
+        },
+        {
+          "key": "resina-ejemplo-flow-a2-4g",
+          "attributes": {
+            "shade": "A2",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["7800000000016"],
+            "manufacturerCodes": ["EJ-FLOW-A2"]
+          }
+        },
+        {
+          "key": "resina-ejemplo-flow-a3-4g",
+          "attributes": {
+            "shade": "A3",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": { "gtin": ["7800000000030"], "manufacturerCodes": [] }
+        },
+        {
+          "key": "resina-ejemplo-flow-a2-20g",
+          "attributes": {
+            "shade": "A2",
+            "contentPerUnit": { "amount": "20", "unit": "G" }
+          }
+        }
+      ]
+    },
+    {
+      "key": "resina-otra-linea",
+      "name": "Resina Otra Línea",
+      "brand": "marca-ejemplo-b",
+      "line": "Otra Línea",
+      "category": "resina-compuesta",
+      "variants": [
+        {
+          "key": "resina-otra-linea-a2-4g",
+          "attributes": {
+            "shade": "A2",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          }
+        }
+      ]
+    },
+    {
+      "key": "anestesia-ejemplo",
+      "name": "Anestesia Ejemplo",
+      "brand": "marca-ejemplo-a",
+      "line": "Anestesia Ejemplo",
+      "category": "anestesia-local",
+      "variants": [
+        {
+          "key": "anestesia-ejemplo-2-18ml",
+          "attributes": {
+            "concentration": "2%",
+            "contentPerUnit": { "amount": "1.8", "unit": "ML" }
+          }
+        },
+        {
+          "key": "anestesia-ejemplo-4-18ml",
+          "attributes": {
+            "concentration": "4%",
+            "contentPerUnit": { "amount": "1.8", "unit": "ML" }
+          }
+        }
+      ]
+    }
+  ]
+}

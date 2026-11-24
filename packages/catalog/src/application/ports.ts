@@ -60,6 +60,9 @@ export interface PublicationFields {
   url: string | null;
   title: string | null;
   brandRaw: string | null;
+  /** Strong identifiers as declared (normalized only when matching). */
+  gtin: string | null;
+  manufacturerCode: string | null;
   contentHash: string;
   lastSeenAt: Date;
   lastSeenRunId: string;
@@ -181,6 +184,8 @@ export interface CatalogStore extends CatalogRepository {
 // ---- Cross-cutting ports -----------------------------------------------
 
 export interface AuditEvent {
+  /** The staff user who acted; omitted for system and server-operator events. */
+  actorUserId?: string;
   action: string;
   result: string;
   targetType?: string;

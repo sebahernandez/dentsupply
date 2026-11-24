@@ -244,6 +244,8 @@ export class IngestionService {
         url: clean(item.url),
         title: clean(item.title),
         brandRaw: clean(item.brand),
+        gtin: clean(item.gtin ?? null),
+        manufacturerCode: clean(item.manufacturerCode ?? null),
         contentHash: hash,
         lastSeenAt: now,
         lastSeenRunId: runId,

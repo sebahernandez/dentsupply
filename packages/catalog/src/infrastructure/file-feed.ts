@@ -34,7 +34,8 @@ const text = (value: JsonValue | undefined): string | null => {
  * stored as INVALID instead of being dropped.
  *
  * Recognized keys: id, sku, url, title, brand, price, currency,
- * priceIncludesTax (true | false | absent), stock, shipping. Any other key
+ * priceIncludesTax (true | false | absent), stock, shipping, gtin,
+ * manufacturerCode. Any other key
  * (for example `description`) is preserved in `raw` only.
  */
 export function mapFileItem(raw: JsonValue): FeedItem {
@@ -61,6 +62,8 @@ export function mapFileItem(raw: JsonValue): FeedItem {
         ? stock
         : null,
     shipping: text(record.shipping),
+    gtin: text(record.gtin),
+    manufacturerCode: text(record.manufacturerCode),
     raw,
   };
 }

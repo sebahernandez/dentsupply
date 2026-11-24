@@ -8,7 +8,7 @@ export class PrismaAuditLog implements AuditLog {
   async record(event: AuditEvent): Promise<void> {
     await this.prisma.auditEvent.create({
       data: {
-        actorUserId: null,
+        actorUserId: event.actorUserId ?? null,
         action: event.action,
         result: event.result,
         targetType: event.targetType ?? null,

@@ -23,6 +23,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
+    "@dentsupply/catalog": "workspace:*",
     "@dentsupply/db": "workspace:*",
     "@dentsupply/logger": "workspace:*",
     "@nestjs/common": "12.6.0",

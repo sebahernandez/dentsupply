@@ -17,6 +17,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@dentsupply/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
       '@dentsupply/db':
         specifier: workspace:*
         version: link:../../packages/db

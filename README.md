@@ -81,6 +81,12 @@ Better Auth's own HTTP handler is mounted at `/auth/oauth` and restricted to the
 - Import file and brand dictionary formats: `data/catalog/README.md`.
 - `pnpm test:e2e` also runs the catalog integration suite against its own database `dentsupply_catalog_e2e` (`CATALOG_E2E_DATABASE_URL` to override; created and migrated automatically).
 
+## Canonical catalog, matching and review (task 06b)
+
+- `data/catalog/canonical.json` is the versioned canonical catalog (categories, products, variants). `pnpm --filter @dentsupply/catalog cli load-canonical` loads it idempotently (audited, nothing is ever deleted: removed entries are deactivated and reported) and then re-matches every publication. Format: `data/catalog/README.md`.
+- Matching is rule-based and explainable (`MATCHING_RULES_VERSION`), runs after every sync run (the `catalog.sync-run` job chains it) and after a canonical load; `catalog.match` job and `cli match [--source <id>]` run it on demand. Current links live in `publication_match_links` (partial unique index: one current link per publication; history kept with `validFrom`/`validTo`).
+- Staff review (HU-029): platform role `CATALOG_REVIEWER`, granted only from the server with `pnpm --filter @dentsupply/catalog cli grant-role --email <email> --role CATALOG_REVIEWER` (also `revoke-role`, `list-roles`; audited). API: `GET /catalog-review/queue`, `GET /catalog-review/publications/:id`, `PUT .../link`, `PUT .../normalization`, `POST .../revert`; professionals report with `POST /catalog/publications/:id/report`. Anyone without the role gets 404.
+
 ## Web (apps/web)
 
 Next.js 16 (App Router, Cache Components) with Tailwind and shadcn/ui (base-nova style). Pages are thin server components that render client **containers** (`src/features/*/*-container.tsx`: data fetching, API-error mapping, navigation) wrapping **presentational** components (forms, tables, views that only receive props). All UI copy is Spanish; every API error code maps to its message in one place (`src/lib/errors/messages.ts`), the typed API client lives in `src/lib/api/`.

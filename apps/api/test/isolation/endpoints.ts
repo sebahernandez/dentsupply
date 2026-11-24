@@ -156,4 +156,51 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     path: () => '/invitations/reject',
     body: (ids) => ({ token: ids.token }),
   },
+  // --- catalog review (staff-only, HU-029) ---
+  {
+    route: 'GET /catalog-review/queue',
+    kind: 'staff-only',
+    path: () => '/catalog-review/queue',
+  },
+  {
+    route: 'GET /catalog-review/variants',
+    kind: 'staff-only',
+    path: () => '/catalog-review/variants',
+  },
+  {
+    route: 'GET /catalog-review/publications/:publicationId',
+    kind: 'staff-only',
+    path: (ids) => `/catalog-review/publications/${ids.publicationId}`,
+  },
+  {
+    route: 'PUT /catalog-review/publications/:publicationId/link',
+    kind: 'staff-only',
+    path: (ids) => `/catalog-review/publications/${ids.publicationId}/link`,
+    body: (ids) => ({
+      variantId: ids.variantId,
+      level: 'POSSIBLE',
+      reason: 'Intento de prueba',
+    }),
+  },
+  {
+    route: 'PUT /catalog-review/publications/:publicationId/normalization',
+    kind: 'staff-only',
+    path: (ids) =>
+      `/catalog-review/publications/${ids.publicationId}/normalization`,
+    body: () => ({ unitsPerPack: 12, reason: 'Intento de prueba' }),
+  },
+  {
+    // Runs after the two routes above, so the reviewer has a decision to revert.
+    route: 'POST /catalog-review/publications/:publicationId/revert',
+    kind: 'staff-only',
+    path: (ids) => `/catalog-review/publications/${ids.publicationId}/revert`,
+    body: () => ({ target: 'LINK', reason: 'Intento de prueba' }),
+  },
+  // --- professional reports (any verified professional; acts as the caller) ---
+  {
+    route: 'POST /catalog/publications/:publicationId/report',
+    kind: 'self-only',
+    path: (ids) => `/catalog/publications/${ids.publicationId}/report`,
+    body: () => ({ comment: 'No coincide el tono' }),
+  },
 ];

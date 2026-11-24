@@ -1,10 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createPrismaClient, type PrismaClient } from '@dentsupply/db';
 import {
+  AlternativesService,
+  CanonicalLoader,
   IngestionService,
+  MatchingService,
+  PlatformRoles,
   PrismaAuditLog,
   PrismaCatalogStore,
   RenormalizationService,
+  ReviewService,
   SupplierSuspensionService,
+  loadBrandDictionaryFromPath,
+  parseCanonicalFile,
+  type CanonicalFile,
   type Clock,
   type FeedItem,
   type FeedStream,
@@ -77,6 +87,8 @@ function mapRecord(record: Record<string, JsonValue>): FeedItem {
         ? stock
         : null,
     shipping: asText(record.shipping),
+    gtin: asText(record.gtin),
+    manufacturerCode: asText(record.manufacturerCode),
     raw: record,
   };
 }
@@ -135,6 +147,11 @@ export interface Harness {
   suspension: SupplierSuspensionService;
   renormalization: RenormalizationService;
   store: PrismaCatalogStore;
+  matching: MatchingService;
+  loader: CanonicalLoader;
+  review: ReviewService;
+  alternatives: AlternativesService;
+  roles: PlatformRoles;
   /** Runs one sync of the source with the given items. */
   sync(
     sourceId: string,
@@ -155,10 +172,16 @@ export function createHarness(batchSize?: number): Harness {
     clock,
     ...(batchSize ? { batchSize } : {}),
   });
+  const matching = new MatchingService({ prisma, clock });
   return {
     prisma,
     clock,
     store,
+    matching,
+    loader: new CanonicalLoader(prisma),
+    review: new ReviewService({ prisma, matching, clock }),
+    alternatives: new AlternativesService(prisma),
+    roles: new PlatformRoles(prisma),
     ingestion,
     suspension: new SupplierSuspensionService({ store, audit }),
     renormalization: new RenormalizationService({ store }),
@@ -170,7 +193,7 @@ export function createHarness(batchSize?: number): Harness {
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE suppliers, brands, brand_aliases, audit_events CASCADE',
+    'TRUNCATE TABLE suppliers, brands, brand_aliases, audit_events, users, canonical_categories CASCADE',
   );
 }
 
@@ -203,4 +226,56 @@ export async function createSource(
     },
   });
   return { supplierId, sourceId: source.id };
+}
+
+const repoFile = (name: string) =>
+  fileURLToPath(new URL(`../../../../data/catalog/${name}`, import.meta.url));
+
+/** The repository's fictitious canonical catalog, parsed. */
+export function repoCanonicalFile(): CanonicalFile {
+  return parseCanonicalFile(readFileSync(repoFile('canonical.json'), 'utf8'));
+}
+
+/**
+ * Loads the repository's brand dictionary and canonical catalog (the tests
+ * rely on its fictitious data) and returns variant ids by key.
+ */
+export async function seedCanonical(
+  h: Harness,
+  file: CanonicalFile = repoCanonicalFile(),
+): Promise<Record<string, string>> {
+  await loadBrandDictionaryFromPath(h.prisma, repoFile('brands.json'));
+  await h.loader.load(file);
+  return variantIds(h.prisma);
+}
+
+export async function variantIds(
+  prisma: PrismaClient,
+): Promise<Record<string, string>> {
+  const rows = await prisma.canonicalVariant.findMany({
+    select: { id: true, key: true },
+  });
+  return Object.fromEntries(rows.map((r) => [r.key, r.id]));
+}
+
+/** A staff account (verified email) and, optionally, the reviewer role. */
+export async function createUser(
+  prisma: PrismaClient,
+  name: string,
+  email = `${name.toLowerCase().replace(/\W+/g, '.')}@example.test`,
+): Promise<{ id: string; email: string }> {
+  const user = await prisma.user.create({
+    data: { name, email, emailVerified: true },
+  });
+  return { id: user.id, email: user.email };
+}
+
+export async function publicationIdByExternalId(
+  prisma: PrismaClient,
+  externalId: string,
+): Promise<string> {
+  const row = await prisma.publication.findFirstOrThrow({
+    where: { externalId },
+  });
+  return row.id;
 }

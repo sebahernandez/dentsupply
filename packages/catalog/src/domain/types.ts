@@ -13,6 +13,13 @@ export type BaseUnit = 'G' | 'ML' | 'MM' | 'UNIT';
 export type BrandMatch = 'NORMALIZED' | 'UNNORMALIZED';
 export type NeedsReviewReason =
   'UNKNOWN_PACK_SIZE' | 'AMBIGUOUS_PRESENTATION' | 'AMBIGUOUS_PRICE';
+export type MatchLevel = 'EXACT' | 'POSSIBLE';
+export type LinkOrigin = 'AUTO' | 'MANUAL';
+/** Reasons raised by automatic matching (HU-027). */
+export type MatchReviewReason = 'IDENTIFIER_CONFLICT' | 'TIE';
+/** Every reason a publication can appear in the review queue (HU-029). */
+export type ReviewReason =
+  NeedsReviewReason | MatchReviewReason | 'USER_REPORTED';
 export type TaxStatus = 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
 export type StockState = 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
 
@@ -35,6 +42,10 @@ export interface FeedItem {
   stock: string | number | boolean | null;
   /** Shipping as declared, or null when the source does not declare any. */
   shipping: string | null;
+  /** Barcode (GTIN/EAN) as declared by the source, when it declares one. */
+  gtin?: string | null;
+  /** Manufacturer part code as declared by the source. */
+  manufacturerCode?: string | null;
   raw: JsonValue;
 }
 

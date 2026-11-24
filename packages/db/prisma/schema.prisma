@@ -52,6 +52,9 @@ model User {
   auditEvents           AuditEvent[]
   clinicMemberships     ClinicMembership[]
   sentClinicInvitations ClinicInvitation[]
+  platformRoles         PlatformRoleAssignment[]
+  matchReports          MatchReport[]
+  decidedMatchLinks     PublicationMatchLink[]
 
   @@map("users")
 }
@@ -364,8 +367,9 @@ model Brand {
   updatedAt DateTime @updatedAt
 
   aliases                BrandAlias[]
-  publications           Publication[] @relation("PublicationBrand")
-  overriddenPublications Publication[] @relation("PublicationOverrideBrand")
+  publications           Publication[]      @relation("PublicationBrand")
+  overriddenPublications Publication[]      @relation("PublicationOverrideBrand")
+  canonicalProducts      CanonicalProduct[]
 
   @@map("brands")
 }
@@ -396,12 +400,16 @@ model Publication {
   invalidReason String?
 
   // Current values as last imported (the full original lives in versions).
-  sku         String?
-  url         String?
-  title       String?
-  brandRaw    String?
+  sku              String?
+  url              String?
+  title            String?
+  brandRaw         String?
   /// Hash of the latest stored original content.
-  contentHash String
+  contentHash      String
+  /// Strong identifiers exactly as declared by the source (HU-027). They are
+  /// normalized (digits only, check digit) only when matching.
+  gtin             String?
+  manufacturerCode String?
 
   firstImportedAt DateTime @default(now())
   lastSeenAt      DateTime
@@ -422,19 +430,25 @@ model Publication {
 
   // Manual overrides (HU-029 sets them): kept apart so that automatic
   // renormalization can never overwrite them. Null = not overridden.
-  overrideBrandId        String?   @db.Uuid
-  overrideBrand          Brand?    @relation("PublicationOverrideBrand", fields: [overrideBrandId], references: [id], onDelete: SetNull)
+  overrideBrandId        String?             @db.Uuid
+  overrideBrand          Brand?              @relation("PublicationOverrideBrand", fields: [overrideBrandId], references: [id], onDelete: SetNull)
   overridePackType       String?
   overrideUnitsPerPack   Int?
   overrideUnitType       String?
-  overrideContentPerUnit Decimal?  @db.Decimal(24, 8)
+  overrideContentPerUnit Decimal?            @db.Decimal(24, 8)
   overrideContentUnit    BaseUnit?
+  /// Normalization review reasons a reviewer closed (HU-029). Kept apart from
+  /// `needsReview` so renormalization cannot reopen them.
+  reviewResolved         NeedsReviewReason[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  versions PublicationVersion[]
-  offer    Offer?
+  versions   PublicationVersion[]
+  offer      Offer?
+  matchLinks PublicationMatchLink[]
+  matchState PublicationMatchState?
+  reports    MatchReport[]
 
   @@unique([sourceId, externalId])
   @@index([supplierId, status])
@@ -504,4 +518,189 @@ model OfferHistory {
 
   @@index([offerId, validTo])
   @@map("offer_history")
+}
+
+// ---------------------------------------------------------------------------
+// Canonical catalog and matching (task 06b: HU-026, HU-027, HU-029). The
+// canonical catalog is loaded from a versioned file by DentSupply staff only;
+// matching links publications to variants and never creates canonical data.
+// ---------------------------------------------------------------------------
+
+enum MatchLevel {
+  EXACT
+  POSSIBLE
+}
+
+enum LinkOrigin {
+  AUTO
+  MANUAL
+}
+
+enum MatchOutcome {
+  LINKED
+  UNCLASSIFIED
+  REVIEW
+}
+
+/// Review reasons raised by automatic matching. Normalization reasons live in
+/// NeedsReviewReason; USER_REPORTED is derived from open reports.
+enum MatchReviewReason {
+  IDENTIFIER_CONFLICT
+  TIE
+}
+
+enum IdentifierKind {
+  GTIN
+  MANUFACTURER_CODE
+}
+
+enum PlatformRole {
+  CATALOG_REVIEWER
+}
+
+/// Functional category assigned by staff (never inferred). `attributes` is the
+/// clinical attribute schema of its variants.
+model CanonicalCategory {
+  id         String   @id @default(uuid()) @db.Uuid
+  key        String   @unique
+  name       String
+  attributes Json
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  products CanonicalProduct[]
+
+  @@map("canonical_categories")
+}
+
+model CanonicalProduct {
+  id          String            @id @default(uuid()) @db.Uuid
+  key         String            @unique
+  name        String
+  brandId     String            @db.Uuid
+  brand       Brand             @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  /// Product line as written in the canonical file; its aliases are matched
+  /// (folded) inside publication titles.
+  productLine String
+  lineAliases String[]
+  categoryId  String            @db.Uuid
+  category    CanonicalCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  active      Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  variants CanonicalVariant[]
+
+  @@index([categoryId])
+  @@index([brandId])
+  @@map("canonical_products")
+}
+
+/// Clinical identity of a product: its attribute values. Pack size is NOT part
+/// of the variant (it belongs to the offer).
+model CanonicalVariant {
+  id         String           @id @default(uuid()) @db.Uuid
+  key        String           @unique
+  productId  String           @db.Uuid
+  product    CanonicalProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// { attributeKey: "VALUE" | { amount: "1.8", unit: "ML" } }
+  attributes Json
+  active     Boolean          @default(true)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  identifiers VariantIdentifier[]
+  links       PublicationMatchLink[]
+
+  @@index([productId])
+  @@map("canonical_variants")
+}
+
+model VariantIdentifier {
+  id        String           @id @default(uuid()) @db.Uuid
+  variantId String           @db.Uuid
+  variant   CanonicalVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  kind      IdentifierKind
+  /// "" for GTIN; the brand slug for manufacturer codes (codes are only
+  /// unique within a brand).
+  scope     String
+  /// Normalized value (GTIN-14 digits, or upper-case alphanumerics).
+  value     String
+
+  @@unique([kind, scope, value])
+  @@index([variantId])
+  @@map("variant_identifiers")
+}
+
+/// Link between a publication and a variant. History is kept: changing the
+/// link closes the current row (`validTo`) and inserts a new one. A MANUAL row
+/// with a null variant records "marked as unclassified by a reviewer".
+/// A partial unique index (see the migration) allows one current row
+/// (`validTo IS NULL`) per publication.
+model PublicationMatchLink {
+  id              String            @id @default(uuid()) @db.Uuid
+  publicationId   String            @db.Uuid
+  publication     Publication       @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+  variantId       String?           @db.Uuid
+  variant         CanonicalVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  level           MatchLevel?
+  origin          LinkOrigin
+  /// { rule, matchedFields, unconfirmed, rulesVersion }
+  evidence        Json
+  rulesVersion    String
+  /// Mandatory for MANUAL decisions.
+  reason          String?
+  decidedByUserId String?           @db.Uuid
+  decidedBy       User?             @relation(fields: [decidedByUserId], references: [id], onDelete: SetNull)
+  validFrom       DateTime
+  validTo         DateTime?
+  createdAt       DateTime          @default(now())
+
+  @@index([publicationId, validFrom])
+  @@index([variantId])
+  @@map("publication_match_links")
+}
+
+/// Result of the latest automatic evaluation of a publication.
+model PublicationMatchState {
+  publicationId String              @id @db.Uuid
+  publication   Publication         @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  outcome       MatchOutcome
+  reasons       MatchReviewReason[]
+  /// Explanation of the outcome (candidates, conflicts). Never personal data.
+  detail        Json
+  rulesVersion  String
+  evaluatedAt   DateTime
+
+  @@map("publication_match_states")
+}
+
+/// A professional's report of an incorrect match. The reporter id exists only
+/// for de-duplication and abuse handling and is never exposed.
+model MatchReport {
+  id             String      @id @default(uuid()) @db.Uuid
+  publicationId  String      @db.Uuid
+  publication    Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  reporterUserId String      @db.Uuid
+  reporter       User        @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
+  comment        String?
+  createdAt      DateTime    @default(now())
+  resolvedAt     DateTime?
+
+  @@index([publicationId, resolvedAt])
+  @@map("match_reports")
+}
+
+/// Platform-level roles of DentSupply staff. Granted and revoked only by the
+/// server-side admin CLI; there is no API for it.
+model PlatformRoleAssignment {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      PlatformRole
+  grantedAt DateTime     @default(now())
+
+  @@unique([userId, role])
+  @@map("platform_role_assignments")
 }

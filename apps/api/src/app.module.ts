@@ -6,6 +6,7 @@ import { createLoggerOptions } from '@dentsupply/logger';
 import { DatabaseModule } from './database.module.js';
 import { HealthController } from './health.controller.js';
 import { serializeRequest } from './request-log.js';
+import { CatalogReviewModule } from './catalog-review/catalog-review.module.js';
 import { ClinicsModule } from './clinics/clinics.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 
@@ -32,6 +33,7 @@ const REQUEST_ID_HEADER = 'x-request-id';
     DatabaseModule,
     IdentityModule,
     ClinicsModule,
+    CatalogReviewModule,
   ],
   controllers: [HealthController],
 })

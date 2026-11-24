@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
   FileImportFeed,
+  type MatchRunSummary,
   type PublicationFeed,
   type SyncRunSummary,
 } from '@dentsupply/catalog';
@@ -9,6 +10,8 @@ import { z } from 'zod';
 /** Queue and job names of the catalog sync (task 06a). */
 export const CATALOG_QUEUE = 'catalog';
 export const CATALOG_SYNC_JOB = 'catalog.sync-run';
+/** Matching of publications against the canonical catalog (task 06b). */
+export const CATALOG_MATCH_JOB = 'catalog.match';
 
 export const catalogSyncPayloadSchema = z.object({
   sourceId: z.uuid(),
@@ -44,6 +47,29 @@ export function resolveImportFile(importDir: string, file: string): string {
 export interface CatalogSyncJobDeps {
   importDir: string;
   runSync(sourceId: string, feed: PublicationFeed): Promise<SyncRunSummary>;
+  /**
+   * Matching of the source after a successful sync (HU-026). Idempotent, so a
+   * retry of the job after a matching failure is safe.
+   */
+  runMatch?(sourceId: string): Promise<unknown>;
+}
+
+export const catalogMatchPayloadSchema = z.object({
+  /** Only this source; omitted = every publication (after a canonical load). */
+  sourceId: z.uuid().optional(),
+});
+
+export interface CatalogMatchJobDeps {
+  runMatch(scope: { sourceId?: string }): Promise<MatchRunSummary>;
+}
+
+/** Pure handler of the `catalog.match` job. */
+export async function handleCatalogMatchJob(
+  data: unknown,
+  deps: CatalogMatchJobDeps,
+): Promise<MatchRunSummary> {
+  const payload = catalogMatchPayloadSchema.parse(data ?? {});
+  return deps.runMatch(payload.sourceId ? { sourceId: payload.sourceId } : {});
 }
 
 /** Pure handler of the `catalog.sync-run` job: validates, then runs the sync. */
@@ -63,5 +89,7 @@ export async function handleCatalogSyncJob(
       `Sync run ${summary.runId} failed: ${summary.errorCode ?? 'unknown'}`,
     );
   }
+  // The source changed (new or updated publications): classify them.
+  await deps.runMatch?.(payload.sourceId);
   return summary;
 }

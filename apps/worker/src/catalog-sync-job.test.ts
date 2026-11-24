@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SyncRunSummary } from '@dentsupply/catalog';
 import {
   InvalidImportPathError,
+  handleCatalogMatchJob,
   handleCatalogSyncJob,
   resolveImportFile,
 } from './catalog-sync-job.js';
@@ -103,5 +104,78 @@ describe('handleCatalogSyncJob', () => {
       ),
     ).rejects.toThrow(InvalidImportPathError);
     expect(runSync).not.toHaveBeenCalled();
+  });
+});
+
+describe('handleCatalogSyncJob y el matching', () => {
+  it('tras una sincronización exitosa clasifica las publicaciones de esa fuente', async () => {
+    const runSync = vi.fn().mockResolvedValue(summary('COMPLETED'));
+    const runMatch = vi.fn().mockResolvedValue({});
+    await handleCatalogSyncJob(
+      { sourceId: SOURCE, file: 'items.json' },
+      { importDir: '/d', runSync, runMatch },
+    );
+    expect(runMatch).toHaveBeenCalledWith(SOURCE);
+  });
+
+  it('también tras una corrida parcial', async () => {
+    const runSync = vi.fn().mockResolvedValue(summary('PARTIAL'));
+    const runMatch = vi.fn().mockResolvedValue({});
+    await handleCatalogSyncJob(
+      { sourceId: SOURCE, file: 'items.json' },
+      { importDir: '/d', runSync, runMatch },
+    );
+    expect(runMatch).toHaveBeenCalledOnce();
+  });
+
+  it('una sincronización fallida no ejecuta el matching', async () => {
+    const runSync = vi.fn().mockResolvedValue(summary('FAILED'));
+    const runMatch = vi.fn();
+    await expect(
+      handleCatalogSyncJob(
+        { sourceId: SOURCE, file: 'items.json' },
+        { importDir: '/d', runSync, runMatch },
+      ),
+    ).rejects.toThrow();
+    expect(runMatch).not.toHaveBeenCalled();
+  });
+
+  it('un fallo del matching hace fallar el job para que se reintente', async () => {
+    const runSync = vi.fn().mockResolvedValue(summary('COMPLETED'));
+    const runMatch = vi.fn().mockRejectedValue(new Error('db down'));
+    await expect(
+      handleCatalogSyncJob(
+        { sourceId: SOURCE, file: 'items.json' },
+        { importDir: '/d', runSync, runMatch },
+      ),
+    ).rejects.toThrow('db down');
+  });
+});
+
+describe('handleCatalogMatchJob', () => {
+  const result = {
+    evaluated: 0,
+    linked: 0,
+    unchanged: 0,
+    closed: 0,
+    unclassified: 0,
+    review: 0,
+    skippedManual: 0,
+  };
+
+  it('sin fuente clasifica todo; con fuente solo esa fuente', async () => {
+    const runMatch = vi.fn().mockResolvedValue(result);
+    await handleCatalogMatchJob({}, { runMatch });
+    await handleCatalogMatchJob(undefined, { runMatch });
+    await handleCatalogMatchJob({ sourceId: SOURCE }, { runMatch });
+    expect(runMatch.mock.calls).toEqual([[{}], [{}], [{ sourceId: SOURCE }]]);
+  });
+
+  it('rechaza un payload inválido sin ejecutar nada', async () => {
+    const runMatch = vi.fn();
+    await expect(
+      handleCatalogMatchJob({ sourceId: 'no-es-uuid' }, { runMatch }),
+    ).rejects.toThrow();
+    expect(runMatch).not.toHaveBeenCalled();
   });
 });

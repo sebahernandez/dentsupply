@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import {
   IngestionService,
+  MatchingService,
   PrismaAuditLog,
   PrismaCatalogStore,
 } from '@dentsupply/catalog';
@@ -9,8 +10,10 @@ import { createPrismaClient } from '@dentsupply/db';
 import { createLogger } from '@dentsupply/logger';
 import { resolve } from 'node:path';
 import {
+  CATALOG_MATCH_JOB,
   CATALOG_QUEUE,
   CATALOG_SYNC_JOB,
+  handleCatalogMatchJob,
   handleCatalogSyncJob,
 } from './catalog-sync-job.js';
 import { handleHealthJob } from './health-job.js';
@@ -41,17 +44,31 @@ const catalogIngestion = new IngestionService({
   audit: new PrismaAuditLog(prisma),
   logger,
 });
+const catalogMatching = new MatchingService({
+  prisma,
+  audit: new PrismaAuditLog(prisma),
+  logger,
+});
 const importDir = resolve(process.env.CATALOG_IMPORT_DIR ?? 'data/imports');
 
 const catalogWorker = new Worker(
   CATALOG_QUEUE,
   async (job) => {
+    if (job.name === CATALOG_MATCH_JOB) {
+      return handleCatalogMatchJob(job.data, {
+        runMatch: (scope) =>
+          scope.sourceId
+            ? catalogMatching.matchSource(scope.sourceId)
+            : catalogMatching.matchAll(),
+      });
+    }
     if (job.name !== CATALOG_SYNC_JOB) {
       throw new Error(`Unknown catalog job: ${job.name}`);
     }
     return handleCatalogSyncJob(job.data, {
       importDir,
       runSync: (sourceId, feed) => catalogIngestion.runSync(sourceId, feed),
+      runMatch: (sourceId) => catalogMatching.matchSource(sourceId),
     });
   },
   // One run at a time per worker; runs of one source are also serialized in the database.

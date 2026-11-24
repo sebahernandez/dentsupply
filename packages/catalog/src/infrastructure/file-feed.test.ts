@@ -77,6 +77,8 @@ describe('mapFileItem', () => {
       priceIncludesTax: true,
       stock: 4,
       shipping: 'Gratis',
+      gtin: '7800000000016',
+      manufacturerCode: 'EJ-1',
     };
     expect(mapFileItem(raw)).toEqual({
       externalId: '7',
@@ -89,6 +91,8 @@ describe('mapFileItem', () => {
       taxStatus: 'INCLUDED',
       stock: 4,
       shipping: 'Gratis',
+      gtin: '7800000000016',
+      manufacturerCode: 'EJ-1',
       raw,
     });
   });

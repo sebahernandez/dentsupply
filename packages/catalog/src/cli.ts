@@ -1,10 +1,18 @@
 #!/usr/bin/env node
+import { userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createPrismaClient } from '@dentsupply/db';
 import { IngestionService } from './application/ingestion-service.js';
 import { RenormalizationService } from './application/renormalization-service.js';
 import { SupplierSuspensionService } from './application/supplier-suspension-service.js';
+import { CanonicalLoader } from './infrastructure/canonical-loader.js';
+import { MatchingService } from './infrastructure/matching-service.js';
+import {
+  PlatformRoleError,
+  PlatformRoles,
+  parsePlatformRole,
+} from './infrastructure/platform-roles.js';
 import { loadBrandDictionaryFromPath } from './infrastructure/brand-dictionary-file.js';
 import { FileImportFeed } from './infrastructure/file-feed.js';
 import { PrismaAuditLog } from './infrastructure/prisma-audit-log.js';
@@ -19,6 +27,12 @@ const USAGE = `Usage: dentsupply-catalog <command> [options]
   run-sync         --source <sourceId> --file <items.json>
   renormalize      [--source <sourceId>]
   suspend-supplier --supplier <supplierId>
+  load-canonical   [--file data/catalog/canonical.json] [--no-match]
+                   (creates/updates categories, products and variants; then re-matches)
+  match            [--source <sourceId>]
+  grant-role       --email <email> --role CATALOG_REVIEWER
+  revoke-role      --email <email> --role CATALOG_REVIEWER
+  list-roles
 
 DATABASE_URL must point to the database.`;
 
@@ -29,6 +43,15 @@ const fromUserDir = (path: string) =>
 function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
+
+/** Who ran the script: recorded in the audit trail of role changes. */
+const operator = () => {
+  try {
+    return userInfo().username;
+  } catch {
+    return 'unknown';
+  }
+};
 
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
@@ -46,6 +69,9 @@ async function main(): Promise<number> {
       'supplier-kind': { type: 'string' },
       'source-name': { type: 'string' },
       private: { type: 'boolean', default: false },
+      'no-match': { type: 'boolean', default: false },
+      email: { type: 'string' },
+      role: { type: 'string' },
     },
   });
 
@@ -121,6 +147,48 @@ async function main(): Promise<number> {
         );
         return 0;
       }
+      case 'load-canonical': {
+        const loader = new CanonicalLoader(prisma);
+        const result = await loader.loadFromPath(
+          fromUserDir(values.file ?? 'data/catalog/canonical.json'),
+          operator(),
+        );
+        // Variants may have changed: re-evaluate every publication.
+        const matching =
+          result.changed && !values['no-match']
+            ? await new MatchingService({ prisma, audit }).matchAll()
+            : null;
+        print({ ...result, matching });
+        return 0;
+      }
+      case 'match': {
+        const matching = new MatchingService({ prisma, audit });
+        print(
+          values.source
+            ? await matching.matchSource(values.source)
+            : await matching.matchAll(),
+        );
+        return 0;
+      }
+      case 'grant-role':
+      case 'revoke-role': {
+        if (!values.email || !values.role) {
+          process.stderr.write(`${USAGE}\n`);
+          return 1;
+        }
+        const roles = new PlatformRoles(prisma);
+        const role = parsePlatformRole(values.role);
+        print(
+          command === 'grant-role'
+            ? await roles.grant(values.email, role, operator())
+            : await roles.revoke(values.email, role, operator()),
+        );
+        return 0;
+      }
+      case 'list-roles': {
+        print(await new PlatformRoles(prisma).list());
+        return 0;
+      }
       default:
         process.stderr.write(`Unknown command: ${command}\n${USAGE}\n`);
         return 1;
@@ -133,6 +201,10 @@ async function main(): Promise<number> {
 main().then(
   (code) => process.exit(code),
   (error: unknown) => {
+    if (error instanceof PlatformRoleError) {
+      process.stderr.write(`${error.code}: ${error.message}\n`);
+      process.exit(1);
+    }
     process.stderr.write(
       `${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}\n`,
     );

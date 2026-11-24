@@ -31,6 +31,9 @@ export interface IdBundle {
   invitationId: string;
   /** Link token of a pending invitation addressed to a third email. */
   token: string;
+  /** A catalog publication and a canonical variant (public data, staff routes). */
+  publicationId: string;
+  variantId: string;
 }
 
 export interface IsolationWorld {
@@ -38,6 +41,8 @@ export interface IsolationWorld {
   a: Actor;
   b: Actor;
   outsider: Actor;
+  /** Staff member holding the CATALOG_REVIEWER platform role. */
+  reviewer: Actor;
   /** Ids of A's private resources plus the shared clinic's. */
   shared: IdBundle;
   /** Ids inside the clinic that only A belongs to. */
@@ -63,7 +68,13 @@ export type EndpointKind =
   /** Scoped by `:clinicId`. Outsiders get a 404 identical to a missing clinic. */
   | 'tenant'
   /** Bound to a link token addressed to someone else. Must be rejected. */
-  | 'token';
+  | 'token'
+  /**
+   * Staff-only (platform role). Everyone without the role, whoever they are,
+   * gets a 404 identical to a missing resource; unauthenticated callers 401;
+   * the reviewer is let in.
+   */
+  | 'staff-only';
 
 export interface IsolationEndpoint {
   /** "METHOD /nest/:template", exactly as the router declares it. */
@@ -82,6 +93,82 @@ export interface IsolationEndpoint {
   readableByAdmin?: boolean;
   /** token: expected rejection status for the wrong account. */
   rejectedStatus?: number;
+  /** staff-only: status the reviewer gets (default 200). */
+  reviewerStatus?: number;
+}
+
+/** Minimal catalog rows: one active publication and one canonical variant. */
+export async function createCatalogFixture(
+  t: TestApp,
+): Promise<{ publicationId: string; variantId: string }> {
+  const { prisma } = t;
+  const brand = await prisma.brand.create({
+    data: { slug: 'marca-ejemplo-a', name: 'Marca Ejemplo A' },
+  });
+  const category = await prisma.canonicalCategory.create({
+    data: {
+      key: 'resina-compuesta',
+      name: 'Resina compuesta',
+      attributes: [
+        {
+          key: 'shade',
+          label: 'Tono',
+          type: 'enum',
+          values: [{ value: 'A2', aliases: [] }],
+        },
+      ],
+    },
+  });
+  const product = await prisma.canonicalProduct.create({
+    data: {
+      key: 'resina-ejemplo',
+      name: 'Resina Ejemplo',
+      brandId: brand.id,
+      productLine: 'Ejemplo Flow',
+      categoryId: category.id,
+    },
+  });
+  const variant = await prisma.canonicalVariant.create({
+    data: {
+      key: 'resina-ejemplo-a2',
+      productId: product.id,
+      attributes: { shade: 'A2' },
+    },
+  });
+  const supplier = await prisma.supplier.create({
+    data: { name: 'Proveedor Ejemplo', kind: 'EXTERNAL' },
+  });
+  const source = await prisma.source.create({
+    data: { supplierId: supplier.id, name: 'Fuente', kind: 'FILE_IMPORT' },
+  });
+  const publication = await prisma.publication.create({
+    data: {
+      supplierId: supplier.id,
+      sourceId: source.id,
+      externalId: 'iso-1',
+      status: 'ACTIVE',
+      title: 'Resina Ejemplo Flow A2 jeringa 4 g',
+      brandRaw: 'Marca Ejemplo A',
+      contentHash: 'hash-iso-1',
+      lastSeenAt: new Date(),
+      normalizerVersion: '1.0.0',
+      brandMatch: 'NORMALIZED',
+      brandId: brand.id,
+      needsReview: ['UNKNOWN_PACK_SIZE'],
+    },
+  });
+  const run = await prisma.syncRun.create({
+    data: { sourceId: source.id, status: 'COMPLETED', complete: true },
+  });
+  await prisma.publicationVersion.create({
+    data: {
+      publicationId: publication.id,
+      syncRunId: run.id,
+      contentHash: 'hash-iso-1',
+      raw: { id: 'iso-1', title: 'Resina Ejemplo Flow A2 jeringa 4 g' },
+    },
+  });
+  return { publicationId: publication.id, variantId: variant.id };
 }
 
 export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
@@ -94,6 +181,12 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     .post('/auth/login')
     .send({ email: a.email, password: a.password })
     .expect(200);
+
+  const reviewer = await signedInUser(t, { name: 'Revisor de Catálogo' });
+  await t.prisma.platformRoleAssignment.create({
+    data: { userId: reviewer.userId, role: 'CATALOG_REVIEWER' },
+  });
+  const catalog = await createCatalogFixture(t);
 
   const clinicId = await createClinic(b, { name: 'Clínica Compartida' });
   const aMembership = await addMember(t, b, clinicId, a, 'MEMBER');
@@ -136,6 +229,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     a,
     b,
     outsider,
+    reviewer,
     shared: {
       userId: a.userId,
       sessionId: aSession.id,
@@ -143,6 +237,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       memberId: bMembership,
       invitationId: sharedInvite.invitationId,
       token: sharedInvite.token,
+      ...catalog,
     },
     aOnly: {
       userId: a.userId,
@@ -151,6 +246,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       memberId: aOwnMembership,
       invitationId: aInvite.invitationId,
       token: aInvite.token,
+      ...catalog,
     },
     ghost: {
       userId: randomUUID(),
@@ -159,6 +255,8 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       memberId: randomUUID(),
       invitationId: randomUUID(),
       token: 'ghost-token',
+      publicationId: randomUUID(),
+      variantId: randomUUID(),
     },
     identity: [a.email, a.name],
     secrets: [
@@ -210,6 +308,31 @@ export async function snapshot(world: IsolationWorld): Promise<string> {
     invitations: await prisma.clinicInvitation.findMany({
       where: { clinicId: { in: clinicIds } },
       orderBy: { id: 'asc' },
+    }),
+    // Catalog state a staff route could change (HU-029).
+    publication: stripUpdated(
+      await prisma.publication.findMany({
+        where: { id: world.shared.publicationId },
+      }),
+    ),
+    links: await prisma.publicationMatchLink.findMany({
+      where: { publicationId: world.shared.publicationId },
+      orderBy: { id: 'asc' },
+    }),
+    roles: await prisma.platformRoleAssignment.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    reviewAudit: await prisma.auditEvent.count({
+      where: {
+        action: {
+          in: [
+            'catalog.review.link_set',
+            'catalog.review.link_reverted',
+            'catalog.review.normalization_corrected',
+            'catalog.review.normalization_reverted',
+          ],
+        },
+      },
     }),
   });
 }
@@ -311,6 +434,27 @@ export async function assertIsolated(
       }
       break;
     }
+    case 'staff-only': {
+      const missing = await send(outsider, endpoint, ghost, world);
+      expect(missing.status).toBe(404);
+      for (const actor of [a, b, outsider]) {
+        // Real and nonexistent ids look the same to anyone without the role,
+        // and nothing about the queue or the publication is revealed.
+        for (const ids of [shared, ghost]) {
+          const res = await send(actor, endpoint, ids, world);
+          expect(res.status).toBe(404);
+          expect(res.body).toEqual(missing.body);
+        }
+      }
+      const [method] = endpoint.route.split(' ');
+      const unauthenticated = await world.t
+        .http()
+        [method!.toLowerCase() as 'get'](endpoint.path(shared))
+        .set('Origin', 'http://localhost:3000')
+        .send((endpoint.body?.(shared, world) ?? {}) as object);
+      expect(unauthenticated.status).toBe(401);
+      break;
+    }
     case 'token': {
       // B holds a valid session but the link is addressed to someone else.
       const res = await send(b, endpoint, shared, world);
@@ -326,4 +470,12 @@ export async function assertIsolated(
   }
 
   expect(await snapshot(world), `${endpoint.route} changed state`).toBe(before);
+
+  if (endpoint.kind === 'staff-only') {
+    // The reviewer is let in (after the attacks, since this may change state).
+    const res = await send(world.reviewer, endpoint, shared, world);
+    expect(res.status, `${endpoint.route} as reviewer`).toBe(
+      endpoint.reviewerStatus ?? 200,
+    );
+  }
 }
