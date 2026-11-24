@@ -102,24 +102,38 @@ El sistema SHALL derivar de cada publicación una marca, unidad y presentación 
 - **THEN** se mantiene la corrección manual
 
 ### Requirement: HU-026 Canónicos
-El sistema SHALL cumplir: Relacionar publicaciones a producto y variante canónicos con evidencia técnica.
+El sistema SHALL relacionar cada publicación con a lo sumo una variante de un producto canónico, SHALL registrar la evidencia técnica de esa relación y SHALL NOT crear productos canónicos automáticamente.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Relación con evidencia
+- **GIVEN** una publicación normalizada y una variante canónica compatible
+- **WHEN** se establece la relación
+- **THEN** queda registrada con su nivel de coincidencia según HU-027 y su evidencia: qué campos coincidieron, con qué valores y con qué versión de las reglas
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «canónicos»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Variante como identidad clínica
+- **GIVEN** dos publicaciones del mismo producto, concentración y contenido por unidad, con distinto tamaño de envase
+- **WHEN** se relacionan
+- **THEN** ambas se asocian a la misma variante y conservan su propio tamaño de envase
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Atributo clínico distinto
+- **GIVEN** dos publicaciones que difieren en un atributo clínico, como tono, tamaño, concentración o contenido por unidad
+- **WHEN** se relacionan
+- **THEN** quedan en variantes distintas
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Una sola variante por publicación
+- **GIVEN** una publicación ya relacionada con una variante
+- **WHEN** se la relaciona con otra
+- **THEN** la relación anterior se cierra y se conserva en el historial
+
+#### Scenario: Publicación sin canónico
+- **GIVEN** una publicación que no coincide con ninguna variante canónica
+- **WHEN** termina el matching
+- **THEN** queda «sin clasificar», sin crear un producto canónico nuevo
+- **AND** sigue apareciendo en búsquedas identificada como sin clasificar, sin nivel de coincidencia
+
+#### Scenario: Catálogo canónico curado
+- **GIVEN** el archivo versionado del catálogo canónico
+- **WHEN** se carga
+- **THEN** se crean o actualizan productos y variantes de forma idempotente, y cada cambio queda auditado
 
 ### Requirement: HU-027 Coincidencias
 El sistema SHALL cumplir: EXACT, POSSIBLE, ALTERNATIVE; ninguna alternativa es equivalencia clínica automática.
