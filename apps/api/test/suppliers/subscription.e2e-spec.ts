@@ -12,6 +12,7 @@ import { DAY_MS } from '../support/clock.js';
 import {
   addSupplierMember,
   createPrivateSource,
+  createSupplier,
   platformAdmin,
   requestBody,
   santiagoLocal,
@@ -78,6 +79,77 @@ const around = (startDays: number, endDays: number) => {
 const sweep = () => lifecycle.sweep(t.clock.now());
 
 describe('HU-040 Suscripción', () => {
+  it('Sin suscripción vigente: puede igualmente desconectar sus integraciones', async () => {
+    const { owner, supplierId } = await approvedSupplier();
+    const manager = await supplierUser(t, 'Gestora');
+    await addSupplierMember(t, supplierId, manager, 'MANAGER');
+    const viewer = await supplierUser(t, 'Lector');
+    await addSupplierMember(t, supplierId, viewer, 'VIEWER');
+    const outsider = await supplierUser(t, 'Ajena');
+    await createSupplier(t, outsider, { name: 'Otro SpA' });
+    const first = await createPrivateSource(t, supplierId);
+    const second = await createPrivateSource(t, supplierId, { name: 'Otra' });
+    const ingestion = new IngestionService({
+      store: new PrismaCatalogStore(t.prisma),
+      audit: new PrismaAuditLog(t.prisma),
+      clock: t.clock,
+    });
+    await ingestion.runSync(
+      first.sourceId,
+      new InMemoryFeed([feedItem({ id: 'p-1', title: 'Resina A2' })]),
+    );
+    const path = (id: string) =>
+      `/suppliers/${supplierId}/sources/${id}/disconnect`;
+
+    // No subscription in force: VIEWER and outsiders are still refused.
+    const denied = await viewer.req('post', path(first.sourceId)).expect(403);
+    expect(denied.body.code).toBe('SUPPLIER_PERMISSION_DENIED');
+    await outsider.req('post', path(first.sourceId)).expect(404);
+    expect(await t.prisma.sourceCredential.count()).toBe(2);
+
+    // MANAGER and OWNER can.
+    for (const [actor, ids] of [
+      [manager, first],
+      [owner, second],
+    ] as const) {
+      const res = await actor.req('post', path(ids.sourceId)).expect(200);
+      expect(res.body.source.status).toBe('REVOKED');
+      expect(
+        await t.prisma.sourceCredential.count({
+          where: { id: ids.credentialId },
+        }),
+      ).toBe(0);
+      expect(
+        (
+          await t.prisma.source.findUniqueOrThrow({
+            where: { id: ids.sourceId },
+          })
+        ).status,
+      ).toBe('REVOKED');
+      expect(
+        await t.prisma.auditEvent.count({
+          where: {
+            action: 'supplier.integration.disconnect',
+            actorUserId: actor.userId,
+            targetId: ids.sourceId,
+          },
+        }),
+      ).toBe(1);
+    }
+    expect(
+      (
+        await t.prisma.publication.findMany({
+          where: { sourceId: first.sourceId },
+        })
+      ).map((p) => p.status),
+    ).toEqual(['NOT_CURRENT']);
+    // Everything else stays gated.
+    const gated = await owner
+      .req('get', `/suppliers/${supplierId}/sources`)
+      .expect(403);
+    expect(gated.body.code).toBe('SUBSCRIPTION_REQUIRED');
+  });
+
   it('Registrar un período', async () => {
     const { owner, supplierId } = await approvedSupplier();
     const res = await registerPeriod(supplierId, {
@@ -181,7 +253,6 @@ describe('HU-040 Suscripción', () => {
       const blocked: Array<[string, string, unknown?]> = [
         ['get', `/suppliers/${supplierId}/overview`],
         ['get', `/suppliers/${supplierId}/sources`],
-        ['post', `/suppliers/${supplierId}/sources/${sourceId}/disconnect`],
       ];
       for (const [method, path, body] of blocked) {
         const res = await actor.req(method as 'get', path, body);

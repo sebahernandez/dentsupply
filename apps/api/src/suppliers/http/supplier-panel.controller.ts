@@ -69,7 +69,11 @@ export class SupplierPanelController {
   }
 
   @Post('sources/:sourceId/disconnect')
-  @SupplierAccess({ permission: 'integrations.disconnect' })
+  // Works without a subscription in force: revoking credentials is never blocked.
+  @SupplierAccess({
+    permission: 'integrations.disconnect',
+    requireSubscription: false,
+  })
   @HttpCode(HttpStatus.OK)
   async disconnect(
     @CurrentSupplierMembership() membership: SupplierMembershipContext,
