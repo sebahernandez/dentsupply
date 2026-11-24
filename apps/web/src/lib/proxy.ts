@@ -4,20 +4,12 @@ import 'server-only';
 // origin, so the session cookie (HttpOnly, SameSite=Lax) is first-party and the
 // API's Origin check sees the trusted WEB_ORIGIN. Nothing is rewritten except
 // the path: cookies, Origin and bodies travel untouched in both directions.
+// The one header that is rewritten is X-Forwarded-For (the real client IP, set
+// by this server and never taken from the browser).
+
+import { buildUpstreamHeaders } from './upstream-headers';
 
 const DEFAULT_API_URL = 'http://localhost:3001';
-
-/** Headers that describe the hop to the proxy, not the message itself. */
-const SKIPPED_REQUEST_HEADERS = new Set([
-  'host',
-  'connection',
-  'keep-alive',
-  'transfer-encoding',
-  'upgrade',
-  'content-length',
-  // The upstream answer is passed through decoded (see below).
-  'accept-encoding',
-]);
 
 const SKIPPED_RESPONSE_HEADERS = new Set([
   'connection',
@@ -44,11 +36,9 @@ export async function proxyToApi(
     upstreamSegments.map((segment) => encodeURIComponent(segment)).join('/');
   target.search = new URL(request.url).search;
 
-  const headers = new Headers();
-  request.headers.forEach((value, key) => {
-    if (!SKIPPED_REQUEST_HEADERS.has(key.toLowerCase()))
-      headers.set(key, value);
-  });
+  // Cookies, Origin and the rest travel untouched; the client address is
+  // rebuilt (see upstream-headers.ts), never forwarded from the browser.
+  const headers = buildUpstreamHeaders(request.headers);
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   let upstream: Response;

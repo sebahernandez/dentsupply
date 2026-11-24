@@ -8,6 +8,7 @@ export {
   BrandMatch,
   ClinicInvitationStatus,
   ClinicRole,
+  ContactChannelKind,
   IdentifierKind,
   LinkOrigin,
   MatchLevel,
@@ -32,6 +33,12 @@ export type {
   ClinicMembership,
   OneTimeToken,
 } from './generated/client.js';
+
+export {
+  IP_HASH_RETENTION_MS,
+  cleanupSearchData,
+  type SearchCleanupResult,
+} from './search-retention.js';
 
 /**
  * Creates a PrismaClient backed by the PostgreSQL driver adapter.

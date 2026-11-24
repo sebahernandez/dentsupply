@@ -1,9 +1,17 @@
+import type { Writable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { Specialty, type PrismaClient } from '@dentsupply/db';
 import { AppModule } from '../../src/app.module.js';
+import { pinoHttpOptions } from '../../src/logging.js';
+import {
+  SEARCH_CONFIG,
+  loadSearchConfig,
+  type SearchConfig,
+} from '../../src/search/search.config.js';
 import { PRISMA } from '../../src/database.module.js';
 import { CLOCK } from '../../src/clinics/application/ports/clock.port.js';
 import { FakeClock } from './clock.js';
@@ -33,20 +41,39 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
+export interface TestAppExtras {
+  /** Overrides of the search configuration (for example trusted proxies). */
+  search?: Partial<SearchConfig>;
+  /** Captures what the request logger writes (at info level). */
+  logStream?: Writable;
+}
+
 export async function createTestApp(
   configOverride: Partial<IdentityConfig> = {},
+  extras: TestAppExtras = {},
 ): Promise<TestApp> {
   const mailer = new InMemoryMailer();
   const clock = new FakeClock();
   const config = { ...loadIdentityConfig(), ...configOverride };
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MAILER)
     .useValue(mailer)
     .overrideProvider(CLOCK)
     .useValue(clock)
     .overrideProvider(IDENTITY_CONFIG)
-    .useValue(config)
-    .compile();
+    .useValue(config);
+  if (extras.search) {
+    builder = builder.overrideProvider(SEARCH_CONFIG).useValue({
+      ...loadSearchConfig(process.env, config.secureCookies),
+      ...extras.search,
+    });
+  }
+  if (extras.logStream) {
+    builder = builder
+      .overrideProvider(PARAMS_PROVIDER_TOKEN)
+      .useValue({ pinoHttp: [pinoHttpOptions('info'), extras.logStream] });
+  }
+  const moduleRef = await builder.compile();
   // Body parsing is owned by @thallesp/nestjs-better-auth (see main.ts).
   const app = moduleRef.createNestApplication<INestApplication<App>>({
     bodyParser: false,
@@ -66,7 +93,7 @@ export async function createTestApp(
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events, clinics, clinic_memberships, clinic_invitations, suppliers, brands, canonical_categories CASCADE',
+    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events, clinics, clinic_memberships, clinic_invitations, suppliers, brands, canonical_categories, anonymous_visitors, anonymous_ip_searches, pending_searches, search_history_entries CASCADE',
   );
 }
 

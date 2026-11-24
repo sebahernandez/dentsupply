@@ -209,4 +209,42 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     path: (ids) => `/catalog/publications/${ids.publicationId}/report`,
     body: () => ({ comment: 'No coincide el tono' }),
   },
+  // --- search history (private to the owner, HU-003) ---
+  {
+    route: 'GET /search/history',
+    kind: 'owner-list',
+    path: () => '/search/history',
+  },
+  {
+    // Acts on the caller's own history only: A's entries must survive.
+    route: 'DELETE /search/history',
+    kind: 'self-only',
+    path: () => '/search/history',
+  },
+  {
+    route: 'DELETE /search/history/:entryId',
+    kind: 'owner-resource',
+    path: (ids) => `/search/history/${ids.historyEntryId}`,
+  },
+  {
+    route: 'POST /search/history/:entryId/rerun',
+    kind: 'owner-resource',
+    path: (ids) => `/search/history/${ids.historyEntryId}/rerun`,
+  },
+  // --- pending query of this browser (visitor cookie; acts as the caller) ---
+  {
+    route: 'GET /search/pending',
+    kind: 'self-only',
+    path: () => '/search/pending',
+  },
+  {
+    route: 'POST /search/pending/accept',
+    kind: 'self-only',
+    path: () => '/search/pending/accept',
+  },
+  {
+    route: 'DELETE /search/pending',
+    kind: 'self-only',
+    path: () => '/search/pending',
+  },
 ];

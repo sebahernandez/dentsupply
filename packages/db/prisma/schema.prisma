@@ -55,6 +55,7 @@ model User {
   platformRoles         PlatformRoleAssignment[]
   matchReports          MatchReport[]
   decidedMatchLinks     PublicationMatchLink[]
+  searchHistory         SearchHistoryEntry[]
 
   @@map("users")
 }
@@ -306,8 +307,9 @@ model Supplier {
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 
-  sources      Source[]
-  publications Publication[]
+  sources                 Source[]
+  publications            Publication[]
+  supplierContactChannels SupplierContactChannel[]
 
   @@map("suppliers")
 }
@@ -703,4 +705,101 @@ model PlatformRoleAssignment {
 
   @@unique([userId, role])
   @@map("platform_role_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Search (task 05: HU-001..HU-006). Anonymous quota state lives here; the
+// search itself reads the catalog. Raw IPs are NEVER stored: only an HMAC.
+// ---------------------------------------------------------------------------
+
+enum ContactChannelKind {
+  WHATSAPP
+  EMAIL
+  PHONE
+  PRODUCT_PAGE
+}
+
+/// A contact channel a supplier registered (HU-005). Values are validated and
+/// normalized when written AND filtered again when read. Nothing here ever
+/// records which user opened a channel.
+model SupplierContactChannel {
+  id         String             @id @default(uuid()) @db.Uuid
+  supplierId String             @db.Uuid
+  supplier   Supplier           @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  kind       ContactChannelKind
+  /// Normalized value: digits for WHATSAPP/PHONE, an address for EMAIL, an
+  /// https URL for PRODUCT_PAGE.
+  value      String
+  createdAt  DateTime           @default(now())
+
+  @@unique([supplierId, kind, value])
+  @@index([supplierId])
+  @@map("supplier_contact_channels")
+}
+
+/// An anonymous browser identified by the signed visitor cookie. The counter
+/// lives here (never in the cookie) and is never decremented or reset.
+model AnonymousVisitor {
+  id            String   @id @db.Uuid
+  consumedCount Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  fingerprints AnonymousSearchFingerprint[]
+  pending      PendingSearch?
+
+  @@map("anonymous_visitors")
+}
+
+/// Searches a visitor already paid for. Repeating or paginating one of them
+/// never consumes quota again. Only a keyed hash of the normalized query and
+/// filters is kept, not the text.
+model AnonymousSearchFingerprint {
+  visitorId   String           @db.Uuid
+  visitor     AnonymousVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  fingerprint String
+  createdAt   DateTime         @default(now())
+
+  @@id([visitorId, fingerprint])
+  @@map("anonymous_search_fingerprints")
+}
+
+/// One row per consumed anonymous search, keyed by the HMAC of the client IP
+/// (rolling 24 hour network cap). Rows are deleted after 30 days.
+model AnonymousIpSearch {
+  id        String   @id @default(uuid()) @db.Uuid
+  ipHash    String
+  createdAt DateTime
+
+  @@index([ipHash, createdAt])
+  @@index([createdAt])
+  @@map("anonymous_ip_searches")
+}
+
+/// The query a visitor could not run (HU-002): one per visitor, 24 hours.
+model PendingSearch {
+  id        String           @id @default(uuid()) @db.Uuid
+  visitorId String           @unique @db.Uuid
+  visitor   AnonymousVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  queryText String
+  filters   Json             @default("{}")
+  createdAt DateTime
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("pending_searches")
+}
+
+/// Private search history (HU-003): text, filters, date and result count; never
+/// the results. Random UUID ids; only the owner can reach an entry.
+model SearchHistoryEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  queryText   String
+  filters     Json     @default("{}")
+  resultCount Int
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("search_history_entries")
 }

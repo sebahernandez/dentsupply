@@ -54,6 +54,9 @@ export default defineConfig({
         SMTP_HOST: '127.0.0.1',
         SMTP_PORT: '1025',
         MAIL_FROM: 'DentSupply <no-reply@dentsupply.test>',
+        // Search (HU-001): test-only secrets, required by the API in every env.
+        VISITOR_COOKIE_SECRET: 'playwright-visitor-cookie-secret-0000000',
+        IP_HASH_SECRET: 'playwright-ip-hash-secret-test-only-0000',
         // Google is intentionally not configured in this suite.
         GOOGLE_CLIENT_ID: '',
         GOOGLE_CLIENT_SECRET: '',

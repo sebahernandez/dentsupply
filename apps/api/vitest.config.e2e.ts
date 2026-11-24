@@ -23,6 +23,9 @@ export default defineConfig({
       MAIL_FROM: 'DentSupply <no-reply@dentsupply.test>',
       GOOGLE_CLIENT_ID: '',
       GOOGLE_CLIENT_SECRET: '',
+      // Search (HU-001): test-only secrets, required by the app in every env.
+      VISITOR_COOKIE_SECRET: 'e2e-visitor-cookie-secret-test-only-00',
+      IP_HASH_SECRET: 'e2e-ip-hash-secret-test-only-0000000',
     },
   },
 });

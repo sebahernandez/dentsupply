@@ -6,7 +6,7 @@ import {
   PrismaAuditLog,
   PrismaCatalogStore,
 } from '@dentsupply/catalog';
-import { createPrismaClient } from '@dentsupply/db';
+import { cleanupSearchData, createPrismaClient } from '@dentsupply/db';
 import { createLogger } from '@dentsupply/logger';
 import { resolve } from 'node:path';
 import {
@@ -17,6 +17,13 @@ import {
   handleCatalogSyncJob,
 } from './catalog-sync-job.js';
 import { handleHealthJob } from './health-job.js';
+import {
+  SEARCH_CLEANUP_EVERY_MS,
+  SEARCH_CLEANUP_JOB,
+  SEARCH_CLEANUP_SCHEDULER_ID,
+  SEARCH_QUEUE,
+  handleSearchCleanupJob,
+} from './search-cleanup-job.js';
 
 const logger = createLogger({ service: 'worker' });
 const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
@@ -75,6 +82,32 @@ const catalogWorker = new Worker(
   { connection, concurrency: 1 },
 );
 
+// Retention of the anonymous search state (HU-001, HU-002): IP hashes older
+// than 30 days and pending queries older than 24 hours are deleted hourly.
+const searchQueue = new Queue(SEARCH_QUEUE, { connection });
+const searchWorker = new Worker(
+  SEARCH_QUEUE,
+  async (job) => {
+    if (job.name !== SEARCH_CLEANUP_JOB) {
+      throw new Error(`Unknown search job: ${job.name}`);
+    }
+    const result = await handleSearchCleanupJob({
+      cleanup: (now) => cleanupSearchData(prisma, now),
+    });
+    logger.info(result, 'search cleanup done');
+    return result;
+  },
+  { connection, concurrency: 1 },
+);
+searchWorker.on('failed', (job, err) => {
+  logger.error({ jobId: job?.id, errorName: err.name }, 'search job failed');
+});
+await searchQueue.upsertJobScheduler(
+  SEARCH_CLEANUP_SCHEDULER_ID,
+  { every: SEARCH_CLEANUP_EVERY_MS },
+  { name: SEARCH_CLEANUP_JOB },
+);
+
 catalogWorker.on('failed', (job, err) => {
   logger.error({ jobId: job?.id, errorName: err.name }, 'catalog job failed');
 });
@@ -85,6 +118,7 @@ healthWorker.on('failed', (job, err) => {
 
 await healthWorker.waitUntilReady();
 await catalogWorker.waitUntilReady();
+await searchWorker.waitUntilReady();
 logger.info('connected to Redis');
 
 // Enqueue one example job so a fresh start shows the pipeline working.
@@ -97,6 +131,8 @@ async function shutdown(signal: string) {
   logger.info({ signal }, 'shutting down');
   await healthWorker.close();
   await catalogWorker.close();
+  await searchWorker.close();
+  await searchQueue.close();
   await prisma.$disconnect();
   await healthQueue.close();
   connection.disconnect();

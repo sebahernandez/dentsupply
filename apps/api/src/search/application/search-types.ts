@@ -1,0 +1,104 @@
+import type { ContactChannelKind } from '@dentsupply/db';
+import type { Facets } from '../domain/ranking.js';
+
+export type OfferLevel = 'EXACT' | 'POSSIBLE' | 'ALTERNATIVE';
+
+export interface EvidenceView {
+  /** Rule that produced the link (IDENTIFIER_GTIN, ATTRIBUTES_COMPLETE, MANUAL...). */
+  rule: string;
+  matchedFields: {
+    field: string;
+    publicationValue: string;
+    variantValue: string;
+  }[];
+}
+
+export interface OfferView {
+  publicationId: string;
+  title: string | null;
+  supplierName: string;
+  sourceName: string;
+  /** Null for "sin clasificar" publications. */
+  level: OfferLevel | null;
+  /** Only EXACT may be preselected (HU-004). */
+  preselectable: boolean;
+  evidence: EvidenceView | null;
+  /** POSSIBLE: attributes of the variant the publication does not declare. */
+  differences: { key: string; label: string }[];
+  /** Exact decimal string; null shows as "Precio por consultar". */
+  price: string | null;
+  currency: string | null;
+  taxStatus: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  /** Only when the units per pack are known; never rounded. */
+  pricePerUnit: string | null;
+  pack: {
+    packType: string | null;
+    unitsPerPack: number | null;
+    unitType: string | null;
+    contentPerUnit: { amount: string; unit: string } | null;
+  };
+  /** Null shows as "Stock desconocido". */
+  stockReported: string | null;
+  stockState: 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
+  /** Null shows as "por confirmar con el proveedor". */
+  shipping: string | null;
+  verifiedAt: string | null;
+  stale: boolean;
+  contact: {
+    /** Prefilled text: product name and code only. */
+    message: string;
+    channels: { kind: ContactChannelKind; href: string }[];
+  };
+}
+
+export interface VariantResultView {
+  kind: 'VARIANT';
+  id: string;
+  name: string;
+  brand: { slug: string; name: string };
+  line: string;
+  category: { key: string; name: string };
+  attributes: { key: string; label: string; value: string }[];
+  offers: OfferView[];
+}
+
+export interface UnclassifiedResultView {
+  kind: 'UNCLASSIFIED';
+  id: string;
+  /** "sin clasificar": no canonical product and no match level. */
+  label: 'sin clasificar';
+  title: string | null;
+  brand: { slug: string; name: string } | null;
+  offers: OfferView[];
+}
+
+export interface AlternativeResultView {
+  kind: 'ALTERNATIVE';
+  level: 'ALTERNATIVE';
+  preselectable: false;
+  warningKey: string;
+  id: string;
+  name: string;
+  brand: { slug: string; name: string };
+  line: string;
+  category: { key: string; name: string };
+  attributes: { key: string; label: string; value: string }[];
+  /** Variants of this page the alternative stands for. */
+  alternativeTo: string[];
+  offers: OfferView[];
+}
+
+export type ResultView = VariantResultView | UnclassifiedResultView;
+
+export interface SearchPageView {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  results: ResultView[];
+  alternatives: { warningKey: string; items: AlternativeResultView[] };
+  facets: Facets;
+  /** "partial" when a source involved in the results failed its last sync. */
+  coverage: 'complete' | 'partial';
+  partialSources: { name: string; supplierName: string }[];
+}

@@ -19,4 +19,22 @@ describe('serializeRequest', () => {
   it('keeps urls without a query string untouched', () => {
     expect(serializeRequest({ url: '/health' }).url).toBe('/health');
   });
+
+  it('no registra la IP del cliente ni las cabeceras que la reenvían', () => {
+    const logged = serializeRequest({
+      id: 'r2',
+      url: '/search',
+      remoteAddress: '203.0.113.9',
+      remotePort: 4444,
+      headers: {
+        'x-forwarded-for': '203.0.113.9',
+        'X-Real-IP': '203.0.113.9',
+        forwarded: 'for=203.0.113.9',
+        'user-agent': 'test',
+      },
+    });
+    expect(JSON.stringify(logged)).not.toContain('203.0.113.9');
+    expect(logged).not.toHaveProperty('remoteAddress');
+    expect(logged.headers).toEqual({ 'user-agent': 'test' });
+  });
 });

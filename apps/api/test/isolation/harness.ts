@@ -34,6 +34,8 @@ export interface IdBundle {
   /** A catalog publication and a canonical variant (public data, staff routes). */
   publicationId: string;
   variantId: string;
+  /** An entry of A's private search history (HU-003). */
+  historyEntryId: string;
 }
 
 export interface IsolationWorld {
@@ -187,6 +189,15 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     data: { userId: reviewer.userId, role: 'CATALOG_REVIEWER' },
   });
   const catalog = await createCatalogFixture(t);
+  // A's private search history: the text of the entry must never leak.
+  const historyEntry = await t.prisma.searchHistoryEntry.create({
+    data: {
+      userId: a.userId,
+      queryText: 'consulta privada de alicia',
+      filters: { brand: 'marca-ejemplo-a' },
+      resultCount: 3,
+    },
+  });
 
   const clinicId = await createClinic(b, { name: 'Clínica Compartida' });
   const aMembership = await addMember(t, b, clinicId, a, 'MEMBER');
@@ -237,6 +248,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       memberId: bMembership,
       invitationId: sharedInvite.invitationId,
       token: sharedInvite.token,
+      historyEntryId: historyEntry.id,
       ...catalog,
     },
     aOnly: {
@@ -246,6 +258,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       memberId: aOwnMembership,
       invitationId: aInvite.invitationId,
       token: aInvite.token,
+      historyEntryId: historyEntry.id,
       ...catalog,
     },
     ghost: {
@@ -257,6 +270,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       token: 'ghost-token',
       publicationId: randomUUID(),
       variantId: randomUUID(),
+      historyEntryId: randomUUID(),
     },
     identity: [a.email, a.name],
     secrets: [
@@ -265,6 +279,8 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       a.userId,
       aClinicId,
       'Clínica Solo de A',
+      'consulta privada de alicia',
+      historyEntry.id,
     ],
   };
 }
@@ -307,6 +323,11 @@ export async function snapshot(world: IsolationWorld): Promise<string> {
     }),
     invitations: await prisma.clinicInvitation.findMany({
       where: { clinicId: { in: clinicIds } },
+      orderBy: { id: 'asc' },
+    }),
+    // A's private search history (HU-003).
+    searchHistory: await prisma.searchHistoryEntry.findMany({
+      where: { userId: world.a.userId },
       orderBy: { id: 'asc' },
     }),
     // Catalog state a staff route could change (HU-029).
