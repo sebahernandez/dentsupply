@@ -31,6 +31,7 @@
         "REDIS_URL",
         "CI",
         "E2E_DATABASE_URL",
+        "CATALOG_E2E_DATABASE_URL",
         "MAILPIT_URL"
       ]
     },

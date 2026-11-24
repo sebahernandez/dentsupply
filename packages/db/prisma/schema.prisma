@@ -221,3 +221,287 @@ model ClinicInvitation {
   @@index([email])
   @@map("clinic_invitations")
 }
+
+// ---------------------------------------------------------------------------
+// Catalog ingestion (task 06a: HU-024, HU-025, HU-028). Publications are
+// imported from sources; the original content is kept in immutable versions
+// and everything derived from it (normalization, offers) can be recomputed.
+// ---------------------------------------------------------------------------
+
+enum SupplierKind {
+  ASSOCIATE
+  EXTERNAL
+}
+
+enum SupplierStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum SourceKind {
+  SHOPIFY
+  WOOCOMMERCE
+  PUBLIC
+  FILE_IMPORT
+}
+
+enum SyncRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+  PARTIAL
+}
+
+enum PublicationStatus {
+  ACTIVE
+  MISSING_AT_SOURCE
+  NOT_CURRENT
+  INVALID
+}
+
+/// Base units of the normalized content: grams, milliliters, millimeters and
+/// countable units.
+enum BaseUnit {
+  G
+  ML
+  MM
+  UNIT
+}
+
+enum BrandMatch {
+  NORMALIZED
+  UNNORMALIZED
+}
+
+enum NeedsReviewReason {
+  UNKNOWN_PACK_SIZE
+  AMBIGUOUS_PRESENTATION
+  AMBIGUOUS_PRICE
+}
+
+enum PriceBasis {
+  PACK
+}
+
+enum TaxStatus {
+  INCLUDED
+  EXCLUDED
+  UNKNOWN
+}
+
+enum StockState {
+  IN_STOCK
+  OUT_OF_STOCK
+  UNKNOWN
+}
+
+model Supplier {
+  id        String         @id @default(uuid()) @db.Uuid
+  name      String
+  kind      SupplierKind
+  status    SupplierStatus @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  sources      Source[]
+  publications Publication[]
+
+  @@map("suppliers")
+}
+
+model Source {
+  id                   String     @id @default(uuid()) @db.Uuid
+  supplierId           String     @db.Uuid
+  supplier             Supplier   @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  name                 String
+  kind                 SourceKind
+  /// Private integrations (authorized connectors) stop being current when the
+  /// supplier is suspended; public sources are not affected.
+  isPrivateIntegration Boolean    @default(false)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  syncRuns     SyncRun[]
+  publications Publication[]
+
+  @@index([supplierId])
+  @@map("sources")
+}
+
+model SyncRun {
+  id         String        @id @default(uuid()) @db.Uuid
+  sourceId   String        @db.Uuid
+  source     Source        @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  status     SyncRunStatus @default(RUNNING)
+  startedAt  DateTime      @default(now())
+  finishedAt DateTime?
+  /// Whether the feed reported that it delivered the whole source.
+  complete   Boolean       @default(false)
+  itemsSeen  Int           @default(0)
+  created    Int           @default(0)
+  updated    Int           @default(0)
+  unchanged  Int           @default(0)
+  invalid    Int           @default(0)
+  versions   Int           @default(0)
+  missing    Int           @default(0)
+  /// Short error class for FAILED runs; never raw content.
+  errorCode  String?
+
+  versionsWritten  PublicationVersion[]
+  seenPublications Publication[]        @relation("PublicationLastSeenRun")
+  offerHistory     OfferHistory[]
+
+  @@index([sourceId, startedAt])
+  @@map("sync_runs")
+}
+
+model Brand {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Stable identifier from the versioned dictionary file.
+  slug      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  aliases                BrandAlias[]
+  publications           Publication[] @relation("PublicationBrand")
+  overriddenPublications Publication[] @relation("PublicationOverrideBrand")
+
+  @@map("brands")
+}
+
+model BrandAlias {
+  id       String @id @default(uuid()) @db.Uuid
+  brandId  String @db.Uuid
+  brand    Brand  @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  /// The alias as written in the dictionary file.
+  alias    String
+  /// Case, accent and punctuation-folded form used for matching.
+  aliasKey String @unique
+
+  @@index([brandId])
+  @@map("brand_aliases")
+}
+
+model Publication {
+  id            String            @id @default(uuid()) @db.Uuid
+  supplierId    String            @db.Uuid
+  supplier      Supplier          @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  sourceId      String            @db.Uuid
+  source        Source            @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  /// Identifier at the source. A publication without one is stored under a
+  /// deterministic synthetic id and flagged INVALID.
+  externalId    String
+  status        PublicationStatus
+  invalidReason String?
+
+  // Current values as last imported (the full original lives in versions).
+  sku         String?
+  url         String?
+  title       String?
+  brandRaw    String?
+  /// Hash of the latest stored original content.
+  contentHash String
+
+  firstImportedAt DateTime @default(now())
+  lastSeenAt      DateTime
+  lastSeenRunId   String?  @db.Uuid
+  lastSeenRun     SyncRun? @relation("PublicationLastSeenRun", fields: [lastSeenRunId], references: [id], onDelete: Restrict)
+
+  // Automatic normalization (HU-025). Recomputable from the latest original.
+  normalizerVersion String
+  brandMatch        BrandMatch
+  brandId           String?             @db.Uuid
+  brand             Brand?              @relation("PublicationBrand", fields: [brandId], references: [id], onDelete: SetNull)
+  packType          String?
+  unitsPerPack      Int?
+  unitType          String?
+  contentPerUnit    Decimal?            @db.Decimal(24, 8)
+  contentUnit       BaseUnit?
+  needsReview       NeedsReviewReason[]
+
+  // Manual overrides (HU-029 sets them): kept apart so that automatic
+  // renormalization can never overwrite them. Null = not overridden.
+  overrideBrandId        String?   @db.Uuid
+  overrideBrand          Brand?    @relation("PublicationOverrideBrand", fields: [overrideBrandId], references: [id], onDelete: SetNull)
+  overridePackType       String?
+  overrideUnitsPerPack   Int?
+  overrideUnitType       String?
+  overrideContentPerUnit Decimal?  @db.Decimal(24, 8)
+  overrideContentUnit    BaseUnit?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  versions PublicationVersion[]
+  offer    Offer?
+
+  @@unique([sourceId, externalId])
+  @@index([supplierId, status])
+  @@index([sourceId, status, lastSeenRunId])
+  @@map("publications")
+}
+
+/// Immutable original content. A database trigger rejects UPDATE and DELETE.
+model PublicationVersion {
+  id            String      @id @default(uuid()) @db.Uuid
+  publicationId String      @db.Uuid
+  publication   Publication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+  syncRunId     String      @db.Uuid
+  syncRun       SyncRun     @relation(fields: [syncRunId], references: [id], onDelete: Restrict)
+  contentHash   String
+  /// The content exactly as it arrived from the source.
+  raw           Json
+  createdAt     DateTime    @default(now())
+
+  @@index([publicationId, createdAt])
+  @@index([syncRunId])
+  @@map("publication_versions")
+}
+
+/// The current offer of a publication, as declared by the source.
+model Offer {
+  id               String      @id @default(uuid()) @db.Uuid
+  publicationId    String      @unique @db.Uuid
+  publication      Publication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+  /// Exact price per pack; null when absent, zero or negative (unknown).
+  price            Decimal?    @db.Decimal(24, 6)
+  /// ISO 4217 code, as declared. Null when absent or not a valid ISO code.
+  currency         String?
+  /// The currency text as declared, kept when it is not a valid ISO code.
+  currencyDeclared String?
+  priceBasis       PriceBasis  @default(PACK)
+  taxStatus        TaxStatus   @default(UNKNOWN)
+  /// Stock exactly as reported (text), plus its derived state.
+  stockReported    String?
+  stockState       StockState  @default(UNKNOWN)
+  /// Shipping as declared by the source; null means "to confirm with the supplier".
+  shipping         String?
+  verifiedAt       DateTime
+  /// When the current price/stock/tax values started to apply.
+  validFrom        DateTime
+  updatedAt        DateTime    @updatedAt
+
+  history OfferHistory[]
+
+  @@map("offers")
+}
+
+/// Previous values of an offer, written only when price, stock or tax change.
+model OfferHistory {
+  id            String     @id @default(uuid()) @db.Uuid
+  offerId       String     @db.Uuid
+  offer         Offer      @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  syncRunId     String?    @db.Uuid
+  syncRun       SyncRun?   @relation(fields: [syncRunId], references: [id], onDelete: Restrict)
+  price         Decimal?   @db.Decimal(24, 6)
+  currency      String?
+  taxStatus     TaxStatus
+  stockReported String?
+  stockState    StockState
+  validFrom     DateTime
+  validTo       DateTime
+
+  @@index([offerId, validTo])
+  @@map("offer_history")
+}

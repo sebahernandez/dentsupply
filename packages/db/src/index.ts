@@ -4,10 +4,21 @@ import { PrismaClient } from './generated/client.js';
 export { PrismaClient };
 export {
   Prisma,
+  BaseUnit,
+  BrandMatch,
   ClinicInvitationStatus,
   ClinicRole,
+  NeedsReviewReason,
   OneTimeTokenPurpose,
+  PriceBasis,
+  PublicationStatus,
+  SourceKind,
   Specialty,
+  StockState,
+  SupplierKind,
+  SupplierStatus,
+  SyncRunStatus,
+  TaxStatus,
 } from './generated/client.js';
 export type {
   Clinic,

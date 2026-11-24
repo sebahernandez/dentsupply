@@ -1,6 +1,18 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
+import {
+  IngestionService,
+  PrismaAuditLog,
+  PrismaCatalogStore,
+} from '@dentsupply/catalog';
+import { createPrismaClient } from '@dentsupply/db';
 import { createLogger } from '@dentsupply/logger';
+import { resolve } from 'node:path';
+import {
+  CATALOG_QUEUE,
+  CATALOG_SYNC_JOB,
+  handleCatalogSyncJob,
+} from './catalog-sync-job.js';
 import { handleHealthJob } from './health-job.js';
 
 const logger = createLogger({ service: 'worker' });
@@ -21,11 +33,41 @@ const healthWorker = new Worker(
   { connection },
 );
 
+// Catalog sync (task 06a): executes one sync run of a FILE_IMPORT source.
+// Files are read only from CATALOG_IMPORT_DIR.
+const prisma = createPrismaClient();
+const catalogIngestion = new IngestionService({
+  store: new PrismaCatalogStore(prisma),
+  audit: new PrismaAuditLog(prisma),
+  logger,
+});
+const importDir = resolve(process.env.CATALOG_IMPORT_DIR ?? 'data/imports');
+
+const catalogWorker = new Worker(
+  CATALOG_QUEUE,
+  async (job) => {
+    if (job.name !== CATALOG_SYNC_JOB) {
+      throw new Error(`Unknown catalog job: ${job.name}`);
+    }
+    return handleCatalogSyncJob(job.data, {
+      importDir,
+      runSync: (sourceId, feed) => catalogIngestion.runSync(sourceId, feed),
+    });
+  },
+  // One run at a time per worker; runs of one source are also serialized in the database.
+  { connection, concurrency: 1 },
+);
+
+catalogWorker.on('failed', (job, err) => {
+  logger.error({ jobId: job?.id, errorName: err.name }, 'catalog job failed');
+});
+
 healthWorker.on('failed', (job, err) => {
   logger.error({ jobId: job?.id, err }, 'job failed');
 });
 
 await healthWorker.waitUntilReady();
+await catalogWorker.waitUntilReady();
 logger.info('connected to Redis');
 
 // Enqueue one example job so a fresh start shows the pipeline working.
@@ -37,6 +79,8 @@ async function shutdown(signal: string) {
   shuttingDown = true;
   logger.info({ signal }, 'shutting down');
   await healthWorker.close();
+  await catalogWorker.close();
+  await prisma.$disconnect();
   await healthQueue.close();
   connection.disconnect();
   process.exit(0);

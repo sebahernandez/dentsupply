@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "brands": [
+    {
+      "slug": "marca-ejemplo-a",
+      "name": "Marca Ejemplo A",
+      "aliases": ["MEA", "Marca-Ejemplo A"]
+    },
+    {
+      "slug": "marca-ejemplo-b",
+      "name": "Marca Ejemplo B",
+      "aliases": ["Ejemplo B Dental"]
+    }
+  ]
+}

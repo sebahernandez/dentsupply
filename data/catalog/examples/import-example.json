@@ -1,0 +1,25 @@
+{
+  "complete": true,
+  "items": [
+    {
+      "id": "ejemplo-001",
+      "sku": "EJ-001",
+      "url": "https://tienda.example.test/productos/ejemplo-001",
+      "title": "Anestesia ejemplo caja 50 carpules 1,8 ml",
+      "brand": "Marca Ejemplo A",
+      "description": "<p>Producto de ejemplo ficticio.</p>",
+      "price": "12990",
+      "currency": "CLP",
+      "priceIncludesTax": true,
+      "stock": 25
+    },
+    {
+      "id": "ejemplo-002",
+      "url": "https://tienda.example.test/productos/ejemplo-002",
+      "title": "Resina ejemplo jeringa 4 g",
+      "brand": "mea",
+      "price": "8500",
+      "currency": "CLP"
+    }
+  ]
+}

@@ -73,6 +73,14 @@ Endpoints (JSON, cookie session; errors carry a stable `code`):
 
 Better Auth's own HTTP handler is mounted at `/auth/oauth` and restricted to the two Google routes above; every other Better Auth route answers 404. Accounts created with Google must set their dental specialty (`PUT /users/:userId/profile`) before any other endpoint: until then the API answers `403 PROFILE_INCOMPLETE`. A Google identity is never linked to an existing account automatically; linking is explicit and needs an active session. Rate limiting and breached-password checks are still open decisions and are not implemented.
 
+## Catalog ingestion (packages/catalog, apps/worker)
+
+`@dentsupply/catalog` holds the pure catalog domain (deterministic normalizer, offers, sanitizer), the ingestion service behind a `PublicationFeed` port, and the Prisma adapters. Sources (suppliers, sources, sync runs), publications with immutable versions, offers with history and the brand dictionary live in the `catalog` migration. `publication_versions` is append-only: a database trigger rejects UPDATE and DELETE. Runs of one source are serialized with a PostgreSQL advisory lock.
+
+- Run a file import locally: `pnpm --filter @dentsupply/catalog cli run-sync --source <id> --file <items.json>` (also `register-source`, `load-brands`, `renormalize`, `suspend-supplier`; `DATABASE_URL` required). Through the queue: the worker consumes `catalog.sync-run` (files only from `CATALOG_IMPORT_DIR`, default `data/imports`) and `pnpm --filter @dentsupply/worker catalog:enqueue --source <id> --file <name>` enqueues one.
+- Import file and brand dictionary formats: `data/catalog/README.md`.
+- `pnpm test:e2e` also runs the catalog integration suite against its own database `dentsupply_catalog_e2e` (`CATALOG_E2E_DATABASE_URL` to override; created and migrated automatically).
+
 ## Web (apps/web)
 
 Next.js 16 (App Router, Cache Components) with Tailwind and shadcn/ui (base-nova style). Pages are thin server components that render client **containers** (`src/features/*/*-container.tsx`: data fetching, API-error mapping, navigation) wrapping **presentational** components (forms, tables, views that only receive props). All UI copy is Spanish; every API error code maps to its message in one place (`src/lib/errors/messages.ts`), the typed API client lives in `src/lib/api/`.
