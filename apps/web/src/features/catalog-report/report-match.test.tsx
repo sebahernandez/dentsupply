@@ -77,7 +77,7 @@ describe('ReportMatchButton', () => {
     const user = await openDialog();
     await user.click(screen.getByRole('button', { name: 'Enviar reporte' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Completa tu especialidad odontológica',
+      'Completa tu perfil',
     );
     expect(screen.queryByText(REPORT_THANKS)).not.toBeInTheDocument();
     // The user can retry once the profile is complete.

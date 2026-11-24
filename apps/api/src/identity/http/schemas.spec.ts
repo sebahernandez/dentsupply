@@ -33,6 +33,7 @@ describe('request schemas', () => {
     const base = {
       name: 'Camila',
       email: 'c@example.test',
+      accountType: 'PROFESSIONAL',
       password: 'a'.repeat(12),
     };
     expect(
@@ -42,6 +43,25 @@ describe('request schemas', () => {
       registerSchema.safeParse({ ...base, specialty: 'Otra' }).success,
     ).toBe(false);
     expect(registerSchema.safeParse(base).success).toBe(false);
+  });
+
+  it('a SUPPLIER registers without a specialty and may not send one', () => {
+    const base = {
+      name: 'Marcela',
+      email: 'm@example.test',
+      accountType: 'SUPPLIER',
+      password: 'a'.repeat(12),
+    };
+    expect(registerSchema.safeParse(base).success).toBe(true);
+    expect(registerSchema.safeParse({ ...base, specialty: null }).success).toBe(
+      true,
+    );
+    expect(
+      registerSchema.safeParse({ ...base, specialty: 'OTHER' }).success,
+    ).toBe(false);
+    expect(
+      registerSchema.safeParse({ ...base, accountType: 'X' }).success,
+    ).toBe(false);
   });
 
   it('needs at least one profile field', () => {
@@ -63,10 +83,10 @@ describe('request schemas', () => {
     const body = error.getResponse() as { fields: Record<string, unknown[]> };
     expect(error.getStatus()).toBe(400);
     expect(Object.keys(body.fields).sort()).toEqual([
+      'accountType',
       'email',
       'name',
       'password',
-      'specialty',
     ]);
   });
 });

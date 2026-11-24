@@ -3,6 +3,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from '../domain/password-policy.js';
+import { ACCOUNT_TYPE_KEYS } from '../domain/account-type.js';
 import { SPECIALTY_KEYS } from '../domain/specialty.js';
 
 const REQUIRED = 'Este campo es obligatorio';
@@ -35,6 +36,13 @@ export const specialtySchema = z.enum(SPECIALTY_KEYS, {
       : 'La especialidad no pertenece al catálogo',
 });
 
+export const accountTypeSchema = z.enum(ACCOUNT_TYPE_KEYS, {
+  error: (issue) =>
+    issue.input === undefined
+      ? REQUIRED
+      : 'El tipo de cuenta debe ser PROFESSIONAL o SUPPLIER',
+});
+
 export const passwordSchema = text()
   .min(
     PASSWORD_MIN_LENGTH,
@@ -48,13 +56,64 @@ export const passwordSchema = text()
 /** Opaque single-use token carried by email links. */
 export const tokenSchema = text().min(1, REQUIRED).max(512, 'Token inválido');
 
-export const registerSchema = z.object({
+const registerBaseSchema = z.object({
   name: nameSchema,
   email: emailSchema,
-  specialty: specialtySchema,
+  accountType: accountTypeSchema,
+  /** Required for PROFESSIONAL, forbidden for SUPPLIER (checked below). */
+  specialty: z.unknown().optional(),
   password: passwordSchema,
 });
-export type RegisterInput = z.infer<typeof registerSchema>;
+
+export type RegisterInput =
+  | {
+      accountType: 'PROFESSIONAL';
+      name: string;
+      email: string;
+      password: string;
+      specialty: z.infer<typeof specialtySchema>;
+    }
+  | {
+      accountType: 'SUPPLIER';
+      name: string;
+      email: string;
+      password: string;
+      specialty?: undefined;
+    };
+
+/**
+ * HU-007: a PROFESSIONAL registers with a catalog specialty, a SUPPLIER with
+ * none (sending one is an error, not silently ignored).
+ */
+export const registerSchema = registerBaseSchema
+  .superRefine((value, ctx) => {
+    if (value.accountType === 'PROFESSIONAL') {
+      const parsed = specialtySchema.safeParse(value.specialty);
+      if (!parsed.success) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['specialty'],
+          message: parsed.error.issues[0]?.message ?? REQUIRED,
+        });
+      }
+    } else if (value.specialty !== undefined && value.specialty !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['specialty'],
+        message: 'Las cuentas de proveedor no llevan especialidad',
+      });
+    }
+  })
+  .transform((value): RegisterInput => {
+    const { specialty, ...rest } = value;
+    return value.accountType === 'PROFESSIONAL'
+      ? {
+          ...rest,
+          accountType: 'PROFESSIONAL',
+          specialty: specialty as z.infer<typeof specialtySchema>,
+        }
+      : { ...rest, accountType: 'SUPPLIER' };
+  });
 
 export const emailOnlySchema = z.object({ email: emailSchema });
 
@@ -75,9 +134,14 @@ export const updateProfileSchema = z
   .object({
     name: nameSchema.optional(),
     specialty: specialtySchema.optional(),
+    /** Can be chosen once (Google accounts); it never changes afterwards. */
+    accountType: accountTypeSchema.optional(),
   })
   .refine(
-    (value) => value.name !== undefined || value.specialty !== undefined,
+    (value) =>
+      value.name !== undefined ||
+      value.specialty !== undefined ||
+      value.accountType !== undefined,
     {
       message: 'Indica al menos un campo para actualizar',
     },

@@ -21,6 +21,7 @@ export class MeCapabilitiesController {
   async capabilities(@CurrentIdentity() identity: AuthenticatedIdentity) {
     return {
       catalogReview: await this.roles.has(identity.user.id, 'CATALOG_REVIEWER'),
+      platformAdmin: await this.roles.has(identity.user.id, 'PLATFORM_ADMIN'),
     };
   }
 }

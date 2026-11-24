@@ -11,8 +11,9 @@ import { Reflector } from '@nestjs/core';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Response } from 'express';
-import type { PrismaClient, Specialty } from '@dentsupply/db';
+import type { AccountType, PrismaClient, Specialty } from '@dentsupply/db';
 import { PRISMA } from '../../database.module.js';
+import { isProfileComplete } from '../domain/account-type.js';
 import { isPastAbsoluteLifetime } from '../domain/session-policy.js';
 import type { IdentityAuth } from '../infrastructure/auth/create-auth.js';
 import { IDENTITY_CONFIG, type IdentityConfig } from '../identity.config.js';
@@ -36,7 +37,8 @@ const OPTIONAL_KEY = 'OPTIONAL';
  *     expired, tampered or too-old sessions are all just "unauthenticated":
  *     the response never says which.
  *  3. Enforces the 30-day absolute session lifetime.
- *  4. Blocks users with an incomplete profile (HU-008) outside the routes
+ *  4. Blocks users with an incomplete profile (HU-008: no account type yet,
+ *     or a PROFESSIONAL without specialty) outside the routes
  *     marked with @AllowIncompleteProfile().
  */
 @Injectable()
@@ -74,7 +76,7 @@ export class IdentityGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     if (
-      identity.user.specialty === null &&
+      !isProfileComplete(identity.user.accountType, identity.user.specialty) &&
       !this.reflector.getAllAndOverride<boolean>(
         ALLOW_INCOMPLETE_PROFILE,
         targets,
@@ -84,7 +86,7 @@ export class IdentityGuard implements CanActivate {
         statusCode: HttpStatus.FORBIDDEN,
         code: 'PROFILE_INCOMPLETE',
         message:
-          'Completa tu especialidad odontológica para usar la plataforma.',
+          'Completa tu perfil (tipo de cuenta y, si eres profesional, tu especialidad odontológica) para usar la plataforma.',
       });
     }
     return true;
@@ -152,6 +154,7 @@ export class IdentityGuard implements CanActivate {
       response.append('Set-Cookie', cookie);
     }
     const user = data.user as typeof data.user & {
+      accountType?: AccountType | null;
       specialty?: Specialty | null;
     };
     const session = data.session as typeof data.session & {
@@ -163,6 +166,7 @@ export class IdentityGuard implements CanActivate {
         email: user.email,
         name: user.name,
         emailVerified: user.emailVerified,
+        accountType: user.accountType ?? null,
         specialty: user.specialty ?? null,
       },
       session: {

@@ -293,6 +293,7 @@ describe('HU-013 Invitaciones', () => {
       // After completing the profile the same link can be accepted.
       await google
         .req('put', `/users/${google.userId}/profile`, {
+          accountType: 'PROFESSIONAL',
           specialty: 'ENDODONTICS',
         })
         .expect(200);

@@ -79,7 +79,7 @@ describe('HU-008 Google OIDC (proveedor simulado en el borde HTTP)', () => {
       .put(`/users/${user.id}/profile`)
       .set('Origin', WEB_ORIGIN)
       .set('Cookie', result.sessionCookie)
-      .send({ specialty: 'GENERAL_DENTISTRY' })
+      .send({ accountType: 'PROFESSIONAL', specialty: 'GENERAL_DENTISTRY' })
       .expect(200);
     return { claims, result, user, cookie: result.sessionCookie };
   }
@@ -159,7 +159,7 @@ describe('HU-008 Google OIDC (proveedor simulado en el borde HTTP)', () => {
       .put(`/users/${user.id}/profile`)
       .set('Origin', WEB_ORIGIN)
       .set('Cookie', result.sessionCookie)
-      .send({ specialty: 'IMPLANTOLOGY' })
+      .send({ accountType: 'PROFESSIONAL', specialty: 'IMPLANTOLOGY' })
       .expect(200);
     const unlocked = await t
       .http()

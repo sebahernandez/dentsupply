@@ -136,6 +136,7 @@ describe('HU-007 Registro local', () => {
   it('Datos incompletos o especialidad inválida', async () => {
     const missing = await t.http().post('/auth/register').send({
       email: uniqueEmail(),
+      accountType: 'PROFESSIONAL',
       specialty: 'ORTHODONTICS',
       password: STRONG_PASSWORD,
     });
@@ -159,10 +160,10 @@ describe('HU-007 Registro local', () => {
     // Everything wrong at once: one error per field.
     const all = await t.http().post('/auth/register').send({});
     expect(Object.keys(all.body.fields).sort()).toEqual([
+      'accountType',
       'email',
       'name',
       'password',
-      'specialty',
     ]);
     expect(await t.prisma.user.count()).toBe(0);
     expect(t.mailer.outbox).toHaveLength(0);

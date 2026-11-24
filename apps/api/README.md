@@ -154,7 +154,7 @@ To add a route:
    Kinds: `owner-resource` (B asking for A's id gets 404 identical to a random
    id), `owner-list` (B's list never contains A's data), `self-only` (acts on
    the caller only; A's state must not change), `tenant` (outsider gets 404
-   identical to a missing clinic; `adminOnly` also checks a plain member gets 403) and `token` (link bound to another email). Extend `IdBundle` /
+   identical to a missing clinic; `adminOnly` also checks a plain member gets 403) `token` (link bound to another email), and the supplier kinds (slice 7a): `supplier-self` (PROFESSIONAL accounts get 403), `supplier-owner` (another supplier account gets 404), `supplier-tenant` (outsider 404, PROFESSIONAL 403, VIEWER 403 unless `viewerAllowed`), `supplier-token` and `platform-admin` (everyone without the role gets 404). Extend `IdBundle` /
    `buildWorld` in `harness.ts` when the route needs new fixtures (for example
    an id of A's search).
 3. Only if the route is truly public or credential-bound, list it with a

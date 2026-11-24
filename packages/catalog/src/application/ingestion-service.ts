@@ -10,6 +10,8 @@ import type {
   FeedItem,
   PublicationStatus,
   SourceInfo,
+  SourceStatus,
+  SupplierStatus,
   SyncRunStatus,
 } from '../domain/types.js';
 import { validateItem } from '../domain/validation.js';
@@ -59,6 +61,26 @@ interface PreparedItem {
 }
 
 const DEFAULT_BATCH_SIZE = 100;
+
+/**
+ * Whether what a source delivers is historical instead of current: only the
+ * private integrations of a suspended supplier, or a suspended/revoked private
+ * integration (HU-040, HU-041). Public sources are never affected. A
+ * reconciliation after a reactivation therefore brings the publications back
+ * to ACTIVE only for a supplier that is currently subscribed.
+ */
+function isNotCurrent(
+  isPrivateIntegration: boolean,
+  supplierStatus: SupplierStatus | null,
+  sourceStatus: SourceStatus | null,
+): boolean {
+  return (
+    isPrivateIntegration &&
+    (supplierStatus === 'SUSPENDED' ||
+      sourceStatus === 'SUSPENDED' ||
+      sourceStatus === 'REVOKED')
+  );
+}
 
 const clean = (value: string | null): string | null => {
   if (typeof value !== 'string') return null;
@@ -142,7 +164,14 @@ export class IngestionService {
             const supplierStatus = await repo.lockSupplierStatus(
               source.supplierId,
             );
-            if (supplierStatus === 'SUSPENDED' && source.isPrivateIntegration)
+            const sourceStatus = await repo.getSourceStatus(sourceId);
+            if (
+              isNotCurrent(
+                source.isPrivateIntegration,
+                supplierStatus,
+                sourceStatus,
+              )
+            )
               return 0;
             return repo.markMissingAtSource(sourceId, run.id);
           });
@@ -208,8 +237,12 @@ export class IngestionService {
     const now = this.clock.now();
     // Locks the supplier row so a concurrent suspension cannot be overwritten.
     const supplierStatus = await repo.lockSupplierStatus(source.supplierId);
-    const notCurrent =
-      supplierStatus === 'SUSPENDED' && source.isPrivateIntegration;
+    const sourceStatus = await repo.getSourceStatus(source.id);
+    const notCurrent = isNotCurrent(
+      source.isPrivateIntegration,
+      supplierStatus,
+      sourceStatus,
+    );
 
     const prepared: PreparedItem[] = items.map((item) => {
       const hash = contentHash(item.raw);

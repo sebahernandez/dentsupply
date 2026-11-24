@@ -25,7 +25,7 @@ export class RegistrationService {
   ) {}
 
   /**
-   * Registers a professional. The caller always gets the same response,
+   * Registers a PROFESSIONAL or SUPPLIER account. The caller always gets the same response,
    * whether the account was created, the email already existed, or the
    * verification email could not be delivered.
    */
@@ -37,7 +37,10 @@ export class RegistrationService {
           name: input.name,
           email: input.email,
           password: input.password,
-          specialty: input.specialty,
+          accountType: input.accountType,
+          ...(input.accountType === 'PROFESSIONAL'
+            ? { specialty: input.specialty }
+            : {}),
         },
       });
       // For an existing email Better Auth answers with a synthetic user that

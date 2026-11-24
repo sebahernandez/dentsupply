@@ -5,6 +5,9 @@ import {
   MatchingService,
   PrismaAuditLog,
   PrismaCatalogStore,
+  SubscriptionLifecycleService,
+  SupplierSuspensionService,
+  SyncRequestOutbox,
 } from '@dentsupply/catalog';
 import { cleanupSearchData, createPrismaClient } from '@dentsupply/db';
 import { createLogger } from '@dentsupply/logger';
@@ -17,6 +20,15 @@ import {
   handleCatalogSyncJob,
 } from './catalog-sync-job.js';
 import { handleHealthJob } from './health-job.js';
+import { SmtpMailer, loadSmtpConfig } from './smtp-mailer.js';
+import {
+  SUBSCRIPTION_QUEUE,
+  SUBSCRIPTION_SWEEP_EVERY_MS,
+  SUBSCRIPTION_SWEEP_JOB,
+  SUBSCRIPTION_SWEEP_SCHEDULER_ID,
+  handleSubscriptionSweepJob,
+} from './subscription-job.js';
+import { drainSyncRequests } from './sync-request-queue.js';
 import {
   SEARCH_CLEANUP_EVERY_MS,
   SEARCH_CLEANUP_JOB,
@@ -58,6 +70,8 @@ const catalogMatching = new MatchingService({
 });
 const importDir = resolve(process.env.CATALOG_IMPORT_DIR ?? 'data/imports');
 
+const catalogQueue = new Queue(CATALOG_QUEUE, { connection });
+
 const catalogWorker = new Worker(
   CATALOG_QUEUE,
   async (job) => {
@@ -76,6 +90,8 @@ const catalogWorker = new Worker(
       importDir,
       runSync: (sourceId, feed) => catalogIngestion.runSync(sourceId, feed),
       runMatch: (sourceId) => catalogMatching.matchSource(sourceId),
+      // The Shopify (7c) and WooCommerce (7d) connectors plug in here; until
+      // then a reconciliation request is acknowledged as skipped.
     });
   },
   // One run at a time per worker; runs of one source are also serialized in the database.
@@ -108,6 +124,53 @@ await searchQueue.upsertJobScheduler(
   { name: SEARCH_CLEANUP_JOB },
 );
 
+// Subscription lifecycle (HU-040): every minute, expire what ended, reactivate
+// what was renewed, warn the OWNERs 14 and 3 days ahead, and hand the full
+// reconciliations the API requested to the catalog queue.
+const catalogStore = new PrismaCatalogStore(prisma);
+const catalogAudit = new PrismaAuditLog(prisma);
+const syncOutbox = new SyncRequestOutbox(prisma);
+const subscriptions = new SubscriptionLifecycleService({
+  prisma,
+  store: catalogStore,
+  suspension: new SupplierSuspensionService({
+    store: catalogStore,
+    audit: catalogAudit,
+    logger,
+  }),
+  audit: catalogAudit,
+  mailer: new SmtpMailer(loadSmtpConfig()),
+  reconciliation: syncOutbox,
+  logger,
+});
+const subscriptionQueue = new Queue(SUBSCRIPTION_QUEUE, { connection });
+const subscriptionWorker = new Worker(
+  SUBSCRIPTION_QUEUE,
+  async (job) => {
+    if (job.name !== SUBSCRIPTION_SWEEP_JOB) {
+      throw new Error(`Unknown subscription job: ${job.name}`);
+    }
+    const result = await handleSubscriptionSweepJob({
+      sweep: (now) => subscriptions.sweep(now),
+      drainSyncRequests: () => drainSyncRequests(syncOutbox, catalogQueue),
+    });
+    logger.info(result, 'subscription sweep done');
+    return result;
+  },
+  { connection, concurrency: 1 },
+);
+subscriptionWorker.on('failed', (job, err) => {
+  logger.error(
+    { jobId: job?.id, errorName: err.name },
+    'subscription job failed',
+  );
+});
+await subscriptionQueue.upsertJobScheduler(
+  SUBSCRIPTION_SWEEP_SCHEDULER_ID,
+  { every: SUBSCRIPTION_SWEEP_EVERY_MS },
+  { name: SUBSCRIPTION_SWEEP_JOB },
+);
+
 catalogWorker.on('failed', (job, err) => {
   logger.error({ jobId: job?.id, errorName: err.name }, 'catalog job failed');
 });
@@ -119,6 +182,7 @@ healthWorker.on('failed', (job, err) => {
 await healthWorker.waitUntilReady();
 await catalogWorker.waitUntilReady();
 await searchWorker.waitUntilReady();
+await subscriptionWorker.waitUntilReady();
 logger.info('connected to Redis');
 
 // Enqueue one example job so a fresh start shows the pipeline working.
@@ -133,6 +197,9 @@ async function shutdown(signal: string) {
   await catalogWorker.close();
   await searchWorker.close();
   await searchQueue.close();
+  await subscriptionWorker.close();
+  await subscriptionQueue.close();
+  await catalogQueue.close();
   await prisma.$disconnect();
   await healthQueue.close();
   connection.disconnect();

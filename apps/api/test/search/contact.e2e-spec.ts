@@ -278,6 +278,8 @@ describe('HU-005 Contacto comercial', () => {
         'audit_events',
         'match_reports',
         'publication_match_links',
+        // A member's own employer (HU-041): not a contact or click record.
+        'supplier_memberships',
       ]);
     });
 

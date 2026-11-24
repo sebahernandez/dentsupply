@@ -247,4 +247,157 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     kind: 'self-only',
     path: () => '/search/pending',
   },
+  // --- supplier request (HU-038): SUPPLIER accounts only ---
+  {
+    route: 'POST /supplier-requests',
+    kind: 'supplier-self',
+    path: () => '/supplier-requests',
+    body: () => ({}),
+  },
+  {
+    route: 'GET /supplier-requests/mine',
+    kind: 'supplier-self',
+    path: () => '/supplier-requests/mine',
+  },
+  {
+    route: 'POST /supplier-requests/:requestId/cancel',
+    kind: 'supplier-owner',
+    path: (ids) => `/supplier-requests/${ids.supplierRequestId}/cancel`,
+  },
+  {
+    route: 'GET /me/supplier',
+    kind: 'supplier-self',
+    path: () => '/me/supplier',
+  },
+  // --- supplier approval and subscriptions (PLATFORM_ADMIN, HU-039/HU-040) ---
+  {
+    route: 'GET /platform/supplier-requests',
+    kind: 'platform-admin',
+    path: () => '/platform/supplier-requests',
+  },
+  {
+    route: 'POST /platform/supplier-requests/:requestId/approve',
+    kind: 'platform-admin',
+    path: (ids) =>
+      `/platform/supplier-requests/${ids.approveRequestId}/approve`,
+    body: () => ({ note: 'Documentación revisada' }),
+  },
+  {
+    route: 'POST /platform/supplier-requests/:requestId/reject',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/supplier-requests/${ids.rejectRequestId}/reject`,
+    body: () => ({ reason: 'No pudimos validar la empresa' }),
+  },
+  {
+    route: 'GET /platform/suppliers',
+    kind: 'platform-admin',
+    path: () => '/platform/suppliers',
+  },
+  {
+    route: 'GET /platform/suppliers/:supplierId/subscription',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/suppliers/${ids.supplierId}/subscription`,
+  },
+  {
+    route: 'POST /platform/suppliers/:supplierId/subscription-periods',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/suppliers/${ids.supplierId}/subscription-periods`,
+    body: () => ({
+      startsAt: '2090-01-01',
+      endsAt: '2091-01-01',
+      paymentReference: 'PAGO-FUTURO',
+    }),
+    adminStatus: 201,
+  },
+  // --- supplier panel (tenant: Supplier Alfa, HU-040/HU-041) ---
+  {
+    route: 'GET /suppliers/:supplierId/subscription',
+    kind: 'supplier-tenant',
+    viewerAllowed: true,
+    readableByOwner: true,
+    path: (ids) => `/suppliers/${ids.supplierId}/subscription`,
+  },
+  {
+    route: 'GET /suppliers/:supplierId/overview',
+    kind: 'supplier-tenant',
+    viewerAllowed: true,
+    readableByOwner: true,
+    path: (ids) => `/suppliers/${ids.supplierId}/overview`,
+  },
+  {
+    route: 'GET /suppliers/:supplierId/sources',
+    kind: 'supplier-tenant',
+    viewerAllowed: true,
+    readableByOwner: true,
+    path: (ids) => `/suppliers/${ids.supplierId}/sources`,
+  },
+  {
+    route: 'POST /suppliers/:supplierId/sources/:sourceId/disconnect',
+    kind: 'supplier-tenant',
+    path: (ids) =>
+      `/suppliers/${ids.supplierId}/sources/${ids.sourceId}/disconnect`,
+  },
+  {
+    route: 'GET /suppliers/:supplierId/members',
+    kind: 'supplier-tenant',
+    readableByOwner: true,
+    path: (ids) => `/suppliers/${ids.supplierId}/members`,
+  },
+  {
+    route: 'PATCH /suppliers/:supplierId/members/:memberId',
+    kind: 'supplier-tenant',
+    path: (ids) =>
+      `/suppliers/${ids.supplierId}/members/${ids.supplierMemberId}`,
+    body: () => ({ role: 'VIEWER' }),
+  },
+  {
+    route: 'DELETE /suppliers/:supplierId/members/:memberId',
+    kind: 'supplier-tenant',
+    path: (ids) =>
+      `/suppliers/${ids.supplierId}/members/${ids.supplierMemberId}`,
+  },
+  {
+    // A VIEWER may leave; that is covered by its own test (it changes state).
+    route: 'POST /suppliers/:supplierId/leave',
+    kind: 'supplier-tenant',
+    viewerAllowed: true,
+    path: (ids) => `/suppliers/${ids.supplierId}/leave`,
+  },
+  {
+    route: 'GET /suppliers/:supplierId/invitations',
+    kind: 'supplier-tenant',
+    readableByOwner: true,
+    path: (ids) => `/suppliers/${ids.supplierId}/invitations`,
+  },
+  {
+    route: 'POST /suppliers/:supplierId/invitations',
+    kind: 'supplier-tenant',
+    path: (ids) => `/suppliers/${ids.supplierId}/invitations`,
+    body: () => ({ email: 'intruso@example.test', role: 'OWNER' }),
+  },
+  {
+    route: 'POST /suppliers/:supplierId/invitations/:invitationId/resend',
+    kind: 'supplier-tenant',
+    path: (ids) =>
+      `/suppliers/${ids.supplierId}/invitations/${ids.supplierInvitationId}/resend`,
+  },
+  {
+    route: 'POST /suppliers/:supplierId/invitations/:invitationId/revoke',
+    kind: 'supplier-tenant',
+    path: (ids) =>
+      `/suppliers/${ids.supplierId}/invitations/${ids.supplierInvitationId}/revoke`,
+  },
+  // --- supplier invitation links (bound to the invited email) ---
+  {
+    route: 'POST /supplier-invitations/accept',
+    kind: 'supplier-token',
+    path: () => '/supplier-invitations/accept',
+    body: (ids) => ({ token: ids.supplierToken }),
+  },
+  {
+    route: 'POST /supplier-invitations/reject',
+    kind: 'supplier-token',
+    path: () => '/supplier-invitations/reject',
+    body: (ids) => ({ token: ids.supplierToken }),
+  },
 ];

@@ -1,13 +1,17 @@
 'use client';
 
 import { useRef, type FormEvent } from 'react';
-import { FormError, SelectField } from '@/components/form/fields';
+import { FormError } from '@/components/form/fields';
 import { SubmitButton } from '@/components/form/submit-button';
 import { useFocusFirstError } from '@/hooks/use-focus-first-error';
 import type { SpecialtyOption } from '@/lib/api/types';
+import { AccountTypeFields, readAccountType } from './account-type-fields';
 
-/** Asks only for the dental specialty (Google-created accounts, HU-008). */
-export function SpecialtyForm({
+/**
+ * Asks for the account type and, for a PROFESSIONAL, the dental specialty
+ * (accounts created with Google, HU-008). Both are sent in one request.
+ */
+export function ProfileTypeForm({
   specialties,
   pending,
   formError,
@@ -18,7 +22,7 @@ export function SpecialtyForm({
   pending: boolean;
   formError?: string;
   fieldErrors: Record<string, string>;
-  onSubmit: (specialty: string) => void;
+  onSubmit: (values: { accountType: string; specialty: string }) => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const hasErrors = formError || Object.keys(fieldErrors).length > 0;
@@ -26,7 +30,7 @@ export function SpecialtyForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onSubmit(String(new FormData(event.currentTarget).get('specialty') ?? ''));
+    onSubmit(readAccountType(new FormData(event.currentTarget)));
   }
 
   return (
@@ -37,19 +41,13 @@ export function SpecialtyForm({
       className="grid gap-4"
     >
       <FormError>{formError}</FormError>
-      <SelectField
-        name="specialty"
-        label="Especialidad"
-        defaultValue=""
-        error={fieldErrors.specialty}
-      >
-        <option value="">Selecciona tu especialidad</option>
-        {specialties.map((specialty) => (
-          <option key={specialty.key} value={specialty.key}>
-            {specialty.label}
-          </option>
-        ))}
-      </SelectField>
+      <AccountTypeFields
+        specialties={specialties}
+        errors={{
+          accountType: fieldErrors.accountType,
+          specialty: fieldErrors.specialty,
+        }}
+      />
       <SubmitButton pending={pending} pendingLabel="Guardando…">
         Continuar
       </SubmitButton>

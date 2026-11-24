@@ -20,6 +20,28 @@ export const catalogSyncPayloadSchema = z.object({
 });
 export type CatalogSyncPayload = z.infer<typeof catalogSyncPayloadSchema>;
 
+/**
+ * Full reconciliation of a private integration (no import file): requested
+ * when a subscription starts again (HU-040) and, from 7c/7d on, by the
+ * connectors themselves. A job with a `file` is a FILE_IMPORT run as before.
+ */
+export const catalogReconciliationPayloadSchema = z.object({
+  sourceId: z.uuid(),
+  reason: z.string().min(1).max(100),
+  /** The outbox row that asked for it (also the job id). */
+  requestId: z.uuid().optional(),
+});
+export type CatalogReconciliationPayload = z.infer<
+  typeof catalogReconciliationPayloadSchema
+>;
+
+/** Result of a reconciliation that no connector can run yet. */
+export interface ReconciliationSkipped {
+  status: 'SKIPPED';
+  sourceId: string;
+  reason: 'NO_CONNECTOR';
+}
+
 export class InvalidImportPathError extends Error {
   constructor() {
     super('Import file must be inside the import directory');
@@ -52,6 +74,15 @@ export interface CatalogSyncJobDeps {
    * retry of the job after a matching failure is safe.
    */
   runMatch?(sourceId: string): Promise<unknown>;
+  /**
+   * Full reconciliation of a private integration through its connector. The
+   * connectors arrive with 7c (Shopify) and 7d (WooCommerce); until then the
+   * worker has none and reports the run as skipped.
+   */
+  reconcileSource?(
+    sourceId: string,
+    reason: string,
+  ): Promise<SyncRunSummary | ReconciliationSkipped>;
 }
 
 export const catalogMatchPayloadSchema = z.object({
@@ -76,7 +107,9 @@ export async function handleCatalogMatchJob(
 export async function handleCatalogSyncJob(
   data: unknown,
   deps: CatalogSyncJobDeps,
-): Promise<SyncRunSummary> {
+): Promise<SyncRunSummary | ReconciliationSkipped> {
+  const hasFile = typeof data === 'object' && data !== null && 'file' in data;
+  if (!hasFile) return handleReconciliation(data, deps);
   const payload = catalogSyncPayloadSchema.parse(data);
   const path = resolveImportFile(deps.importDir, payload.file);
   const summary = await deps.runSync(
@@ -92,4 +125,26 @@ export async function handleCatalogSyncJob(
   // The source changed (new or updated publications): classify them.
   await deps.runMatch?.(payload.sourceId);
   return summary;
+}
+
+async function handleReconciliation(
+  data: unknown,
+  deps: CatalogSyncJobDeps,
+): Promise<SyncRunSummary | ReconciliationSkipped> {
+  const payload = catalogReconciliationPayloadSchema.parse(data);
+  if (!deps.reconcileSource) {
+    return {
+      status: 'SKIPPED',
+      sourceId: payload.sourceId,
+      reason: 'NO_CONNECTOR',
+    };
+  }
+  const result = await deps.reconcileSource(payload.sourceId, payload.reason);
+  if (result.status === 'FAILED') {
+    throw new Error(
+      `Reconciliation of ${payload.sourceId} failed: ${'errorCode' in result ? (result.errorCode ?? 'unknown') : 'unknown'}`,
+    );
+  }
+  if (result.status !== 'SKIPPED') await deps.runMatch?.(payload.sourceId);
+  return result;
 }

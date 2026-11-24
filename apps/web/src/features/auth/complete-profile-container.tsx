@@ -10,9 +10,13 @@ import { useResource } from '@/hooks/use-resource';
 import { api } from '@/lib/api/endpoints';
 import { errorMessage, describeError } from '@/lib/errors/messages';
 import { safeNext } from '@/lib/safe-redirect';
-import { SpecialtyForm } from './specialty-form';
+import type { AccountType } from '@/lib/api/types';
+import { ProfileTypeForm } from './profile-type-form';
 
-/** HU-008: accounts created with Google must set their specialty first. */
+/**
+ * HU-008: accounts created with Google must choose their account type (and,
+ * as a PROFESSIONAL, their specialty) first. One request sends both.
+ */
 export function CompleteProfileContainer() {
   const user = useAuthenticatedUser();
   const { setUser } = useSession();
@@ -29,18 +33,28 @@ export function CompleteProfileContainer() {
   const [formError, setFormError] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  async function handleSubmit(specialty: string) {
+  async function handleSubmit(values: {
+    accountType: string;
+    specialty: string;
+  }) {
     setFormError(undefined);
     setFieldErrors({});
-    if (!specialty) {
-      // Nothing to send: say what is missing without a round trip.
+    // Nothing to send: say what is missing without a round trip.
+    if (!values.accountType) {
+      setFieldErrors({ accountType: 'Selecciona el tipo de cuenta' });
+      return;
+    }
+    if (values.accountType === 'PROFESSIONAL' && !values.specialty) {
       setFieldErrors({ specialty: 'Selecciona tu especialidad' });
       return;
     }
     setPending(true);
     try {
       const { user: updated } = await api.updateProfile(user.id, {
-        specialty,
+        accountType: values.accountType as AccountType,
+        ...(values.accountType === 'PROFESSIONAL'
+          ? { specialty: values.specialty }
+          : {}),
       });
       setUser(updated);
       router.replace(next);
@@ -56,14 +70,14 @@ export function CompleteProfileContainer() {
     <div className="mx-auto w-full max-w-md">
       <AuthCard
         title="Completa tu perfil"
-        description="Para usar DentSupply necesitamos tu especialidad odontológica."
+        description="Para usar DentSupply elige el tipo de cuenta. Si eres profesional, necesitamos también tu especialidad odontológica."
       >
         {resource.status === 'loading' ? <PageLoading /> : null}
         {resource.status === 'error' ? (
           <PageError message={errorMessage(resource.error)} onRetry={reload} />
         ) : null}
         {resource.status === 'ready' ? (
-          <SpecialtyForm
+          <ProfileTypeForm
             specialties={resource.data.specialties}
             pending={pending}
             formError={formError}

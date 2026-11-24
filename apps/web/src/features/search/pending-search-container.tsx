@@ -23,7 +23,9 @@ export function PendingSearchContainer() {
   const userId =
     session.status === 'authenticated' &&
     session.user.emailVerified &&
-    session.user.profileComplete
+    session.user.profileComplete &&
+    // Only professionals have a pending query (the API refuses suppliers).
+    session.user.accountType === 'PROFESSIONAL'
       ? session.user.id
       : null;
   const [offer, setOffer] = useState<{

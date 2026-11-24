@@ -11,6 +11,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import type { ClinicRole } from '@dentsupply/db';
+import { RequireAccountType } from '../../identity/http/account-type.guard.js';
 import {
   CurrentIdentity,
   type AuthenticatedIdentity,
@@ -21,9 +22,14 @@ import { ClinicAccess, CurrentMembership } from './clinic-context.js';
 import type { ClinicMembershipContext } from './clinic-request.js';
 import { inviteSchema, invitationTokenSchema } from './schemas.js';
 
+/** HU-013: what a SUPPLIER account is told when it opens a clinic invitation. */
+const CLINIC_INVITATION_SUPPLIER_MESSAGE =
+  'Solo las cuentas de profesional pueden unirse a una clínica.';
+
 /** ADMIN-only invitation management inside a clinic. */
 @ApiTags('invitations')
 @Controller('clinics/:clinicId/invitations')
+@RequireAccountType('PROFESSIONAL')
 export class ClinicInvitationsController {
   constructor(
     @Inject(InvitationsService)
@@ -104,6 +110,7 @@ export class InvitationLinksController {
   }
 
   @Post('accept')
+  @RequireAccountType('PROFESSIONAL', CLINIC_INVITATION_SUPPLIER_MESSAGE)
   @HttpCode(HttpStatus.OK)
   async accept(
     @CurrentIdentity() identity: AuthenticatedIdentity,
@@ -113,6 +120,7 @@ export class InvitationLinksController {
   }
 
   @Post('reject')
+  @RequireAccountType('PROFESSIONAL', CLINIC_INVITATION_SUPPLIER_MESSAGE)
   @HttpCode(HttpStatus.NO_CONTENT)
   async reject(
     @CurrentIdentity() identity: AuthenticatedIdentity,

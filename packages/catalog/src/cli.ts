@@ -30,8 +30,8 @@ const USAGE = `Usage: dentsupply-catalog <command> [options]
   load-canonical   [--file data/catalog/canonical.json] [--no-match]
                    (creates/updates categories, products and variants; then re-matches)
   match            [--source <sourceId>]
-  grant-role       --email <email> --role CATALOG_REVIEWER
-  revoke-role      --email <email> --role CATALOG_REVIEWER
+  grant-role       --email <email> --role CATALOG_REVIEWER|PLATFORM_ADMIN
+  revoke-role      --email <email> --role CATALOG_REVIEWER|PLATFORM_ADMIN
   list-roles
 
 DATABASE_URL must point to the database.`;

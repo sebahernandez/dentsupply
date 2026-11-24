@@ -18,6 +18,12 @@ datasource db {
 // `advanced.database.generateId = "uuid"`; the Prisma default is a fallback).
 // ---------------------------------------------------------------------------
 
+/// Immutable type of an account (docs/DECISIONS.md, 24-11-2026).
+enum AccountType {
+  PROFESSIONAL
+  SUPPLIER
+}
+
 /// Dental specialty catalog. The Prisma enum key is the stable code identifier;
 /// the stored (display) value is the Spanish label.
 enum Specialty {
@@ -41,7 +47,10 @@ model User {
   email         String     @unique
   emailVerified Boolean    @default(false)
   image         String?
-  /// Null while the profile is incomplete (accounts created with Google).
+  /// Null while the profile is incomplete (accounts created with Google that
+  /// have not chosen yet). Immutable once set (a database trigger enforces it).
+  accountType   AccountType?
+  /// Null while incomplete (PROFESSIONAL) and always null for SUPPLIER accounts.
   specialty     Specialty?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
@@ -56,6 +65,12 @@ model User {
   matchReports          MatchReport[]
   decidedMatchLinks     PublicationMatchLink[]
   searchHistory         SearchHistoryEntry[]
+
+  supplierMembership       SupplierMembership?
+  supplierRequests         SupplierRequest[]    @relation("SupplierRequestRequester")
+  decidedSupplierRequests  SupplierRequest[]    @relation("SupplierRequestDecider")
+  sentSupplierInvitations  SupplierInvitation[]
+  registeredSubscriptions  SubscriptionPeriod[]
 
   @@map("users")
 }
@@ -242,6 +257,14 @@ enum SupplierStatus {
   SUSPENDED
 }
 
+enum SourceStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  PAUSED
+  SUSPENDED
+  REVOKED
+}
+
 enum SourceKind {
   SHOPIFY
   WOOCOMMERCE
@@ -301,15 +324,31 @@ enum StockState {
 
 model Supplier {
   id        String         @id @default(uuid()) @db.Uuid
+  /// Legal name (razón social) for suppliers created from a request.
   name      String
   kind      SupplierKind
   status    SupplierStatus @default(ACTIVE)
+  /// Normalized company RUT. Unique among suppliers: it is what makes "this
+  /// company is already registered" a database guarantee (HU-038/HU-039).
+  rut          String?          @unique
+  website      String?
+  contactName  String?
+  contactPhone String?
+  platform     SupplierPlatform?
+  /// True for suppliers whose status follows their subscription periods
+  /// (created by an approved request, HU-039). Legacy suppliers created by
+  /// the admin CLI are never touched by the subscription sweep.
+  subscriptionManaged Boolean @default(false)
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 
   sources                 Source[]
   publications            Publication[]
   supplierContactChannels SupplierContactChannel[]
+  memberships             SupplierMembership[]
+  invitations             SupplierInvitation[]
+  subscriptionPeriods     SubscriptionPeriod[]
+  requests                SupplierRequest[]
 
   @@map("suppliers")
 }
@@ -323,11 +362,17 @@ model Source {
   /// Private integrations (authorized connectors) stop being current when the
   /// supplier is suspended; public sources are not affected.
   isPrivateIntegration Boolean    @default(false)
+  /// Lifecycle state (HU-030). Existing and file-import sources are ACTIVE;
+  /// the subscription sweep moves private integrations ACTIVE <-> SUSPENDED
+  /// and a disconnect leaves them REVOKED. 7b builds the rest on top of it.
+  status               SourceStatus @default(ACTIVE)
   createdAt            DateTime   @default(now())
   updatedAt            DateTime   @updatedAt
 
   syncRuns     SyncRun[]
   publications Publication[]
+  credential   SourceCredential?
+  syncRequests SyncRequest[]
 
   @@index([supplierId])
   @@map("sources")
@@ -558,6 +603,7 @@ enum IdentifierKind {
 
 enum PlatformRole {
   CATALOG_REVIEWER
+  PLATFORM_ADMIN
 }
 
 /// Functional category assigned by staff (never inferred). `attributes` is the
@@ -802,4 +848,170 @@ model SearchHistoryEntry {
 
   @@index([userId, createdAt(sort: Desc)])
   @@map("search_history_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Suppliers (slice 7a: HU-038..HU-041). Authorization lives in the API domain.
+// A SUPPLIER account belongs to at most ONE supplier; its role is evaluated on
+// every request. Credentials belong to the supplier, never to a person.
+// ---------------------------------------------------------------------------
+
+enum SupplierPlatform {
+  SHOPIFY
+  WOOCOMMERCE
+  OTHER
+  NONE
+}
+
+enum SupplierRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// Supplier roles. Distinct from the clinic roles ADMIN/MEMBER.
+enum SupplierRole {
+  OWNER
+  MANAGER
+  VIEWER
+}
+
+enum SupplierInvitationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  REVOKED
+}
+
+/// Commercial request of a SUPPLIER account (HU-038). A partial unique index
+/// (see the migration) allows one PENDING request per requester.
+model SupplierRequest {
+  id            String                @id @default(uuid()) @db.Uuid
+  requesterId   String                @db.Uuid
+  requester     User                  @relation("SupplierRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  legalName     String
+  /// Normalized RUT of the company ("76123456-0").
+  rut           String
+  website       String
+  contactName   String
+  contactPhone  String
+  platform      SupplierPlatform
+  message       String?
+  status        SupplierRequestStatus @default(PENDING)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  decidedAt     DateTime?
+  decidedById   String?               @db.Uuid
+  decidedBy     User?                 @relation("SupplierRequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  /// Internal note of an approval (never sent to the requester).
+  decisionNote  String?
+  /// Reason of a rejection (sent to the requester).
+  rejectionReason String?
+  /// The supplier created when the request was approved.
+  supplierId    String?               @db.Uuid
+  supplier      Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([requesterId, createdAt])
+  @@map("supplier_requests")
+}
+
+model SupplierMembership {
+  id         String       @id @default(uuid()) @db.Uuid
+  supplierId String       @db.Uuid
+  supplier   Supplier     @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  /// Unique: a SUPPLIER account belongs to at most one supplier, even under
+  /// concurrent invitation acceptance.
+  userId     String       @unique @db.Uuid
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       SupplierRole
+  joinedAt   DateTime     @default(now())
+
+  @@index([supplierId, role])
+  @@map("supplier_memberships")
+}
+
+/// Invitation bound to a normalized email; only the SHA-256 hash of the link
+/// token is stored (same scheme as clinic invitations).
+model SupplierInvitation {
+  id          String                   @id @default(uuid()) @db.Uuid
+  supplierId  String                   @db.Uuid
+  supplier    Supplier                 @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  email       String
+  role        SupplierRole
+  tokenHash   String                   @unique
+  status      SupplierInvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  invitedById String?                  @db.Uuid
+  invitedBy   User?                    @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime                 @default(now())
+  resolvedAt  DateTime?
+
+  @@index([supplierId, status])
+  @@index([email])
+  @@map("supplier_invitations")
+}
+
+/// Manually registered subscription period (HU-040), half-open [startsAt,
+/// endsAt) in UTC. A database exclusion constraint forbids overlapping periods
+/// of one supplier and a check constraint forbids endsAt <= startsAt.
+model SubscriptionPeriod {
+  id               String   @id @default(uuid()) @db.Uuid
+  supplierId       String   @db.Uuid
+  supplier         Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  startsAt         DateTime
+  endsAt           DateTime
+  paymentReference String
+  createdById      String?  @db.Uuid
+  createdBy        User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime @default(now())
+
+  reminders SubscriptionReminder[]
+
+  @@index([supplierId, startsAt])
+  @@map("subscription_periods")
+}
+
+/// One row per (period, threshold) reminder already claimed: the primary key
+/// is what makes the reminders idempotent.
+model SubscriptionReminder {
+  periodId      String             @db.Uuid
+  period        SubscriptionPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  thresholdDays Int
+  sentAt        DateTime           @default(now())
+
+  @@id([periodId, thresholdDays])
+  @@map("subscription_reminders")
+}
+
+/// Credentials of a private integration. They belong to the source, hence to
+/// the supplier: there is deliberately no user column. Only the encrypted
+/// payload is stored (the encryption itself arrives with the connectors, 7c).
+model SourceCredential {
+  id         String   @id @default(uuid()) @db.Uuid
+  sourceId   String   @unique @db.Uuid
+  source     Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// Opaque encrypted payload (AES-256-GCM, 7c). Never logged or returned.
+  ciphertext String
+  keyVersion Int      @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("source_credentials")
+}
+
+/// Outbox of full-reconciliation requests (the API has no queue client): the
+/// worker drains it into the `catalog.sync-run` queue. Requests of a source
+/// that is not yet enqueued are de-duplicated.
+model SyncRequest {
+  id          String    @id @default(uuid()) @db.Uuid
+  sourceId    String    @db.Uuid
+  source      Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  reason      String
+  createdAt   DateTime  @default(now())
+  enqueuedAt  DateTime?
+
+  @@index([enqueuedAt, createdAt])
+  @@map("sync_requests")
 }

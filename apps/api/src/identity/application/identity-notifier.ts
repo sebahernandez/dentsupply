@@ -160,4 +160,74 @@ export class IdentityNotifier {
       ),
     );
   }
+
+  /** Staff alert for a new supplier request (HU-038). No secrets in it. */
+  sendSupplierRequestSubmitted(input: {
+    to: string;
+    legalName: string;
+    rut: string;
+  }): Promise<boolean> {
+    return this.deliver(
+      'supplier-request-submitted',
+      null,
+      input.to,
+      mailTemplates.supplierRequestSubmitted({
+        legalName: input.legalName,
+        rut: input.rut,
+        link: new URL(
+          '/platform/supplier-requests',
+          this.config.webOrigin,
+        ).toString(),
+      }),
+    );
+  }
+
+  sendSupplierRequestApproved(input: {
+    to: string;
+    legalName: string;
+  }): Promise<boolean> {
+    return this.deliver(
+      'supplier-request-approved',
+      null,
+      input.to,
+      mailTemplates.supplierRequestApproved({
+        legalName: input.legalName,
+        link: new URL('/supplier', this.config.webOrigin).toString(),
+      }),
+    );
+  }
+
+  /** The reason is the one the staff typed for the requester. */
+  sendSupplierRequestRejected(input: {
+    to: string;
+    legalName: string;
+    reason: string;
+  }): Promise<boolean> {
+    return this.deliver(
+      'supplier-request-rejected',
+      null,
+      input.to,
+      mailTemplates.supplierRequestRejected(input),
+    );
+  }
+
+  /** Supplier invitation link (HU-041), same mail whether or not an account exists. */
+  sendSupplierInvitation(input: {
+    actorUserId: string;
+    to: string;
+    supplierName: string;
+    role: 'OWNER' | 'MANAGER' | 'VIEWER';
+    token: string;
+  }): Promise<boolean> {
+    return this.deliver(
+      'supplier-invitation',
+      input.actorUserId,
+      input.to,
+      mailTemplates.supplierInvitation(
+        input.supplierName,
+        input.role,
+        this.link('/accept-supplier-invitation', input.token),
+      ),
+    );
+  }
 }

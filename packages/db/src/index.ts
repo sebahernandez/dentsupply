@@ -4,6 +4,7 @@ import { PrismaClient } from './generated/client.js';
 export { PrismaClient };
 export {
   Prisma,
+  AccountType,
   BaseUnit,
   BrandMatch,
   ClinicInvitationStatus,
@@ -20,9 +21,14 @@ export {
   PriceBasis,
   PublicationStatus,
   SourceKind,
+  SourceStatus,
   Specialty,
   StockState,
+  SupplierInvitationStatus,
   SupplierKind,
+  SupplierPlatform,
+  SupplierRequestStatus,
+  SupplierRole,
   SupplierStatus,
   SyncRunStatus,
   TaxStatus,

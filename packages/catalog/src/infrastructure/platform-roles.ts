@@ -10,7 +10,10 @@ export class PlatformRoleError extends Error {
   }
 }
 
-export const PLATFORM_ROLES: readonly PlatformRole[] = ['CATALOG_REVIEWER'];
+export const PLATFORM_ROLES: readonly PlatformRole[] = [
+  'CATALOG_REVIEWER',
+  'PLATFORM_ADMIN',
+];
 
 export function parsePlatformRole(value: string | undefined): PlatformRole {
   const role = PLATFORM_ROLES.find((r) => r === value);

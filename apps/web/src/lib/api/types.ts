@@ -7,11 +7,15 @@ export interface SpecialtyOption {
   label: string;
 }
 
+export type AccountType = 'PROFESSIONAL' | 'SUPPLIER';
+
 export interface Profile {
   id: string;
   name: string;
   email: string;
   emailVerified: boolean;
+  /** Null until the account chooses its type (Google sign-ups). */
+  accountType: AccountType | null;
   specialty: SpecialtyKey | null;
   specialtyLabel: string | null;
   profileComplete: boolean;
@@ -73,7 +77,57 @@ export type InvitationLookup =
 
 export interface Capabilities {
   catalogReview: boolean;
+  platformAdmin: boolean;
 }
+
+// --- Suppliers (HU-038..HU-041). Mirrors apps/api/src/suppliers. -----------
+
+export type SupplierPlatform = 'SHOPIFY' | 'WOOCOMMERCE' | 'OTHER' | 'NONE';
+export type SupplierRequestStatus =
+  'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+export type SupplierRole = 'OWNER' | 'MANAGER' | 'VIEWER';
+
+export interface SupplierRequest {
+  id: string;
+  status: SupplierRequestStatus;
+  legalName: string;
+  rut: string;
+  website: string;
+  contactName: string;
+  contactPhone: string;
+  platform: SupplierPlatform;
+  message: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  /** Only present when the request was rejected. */
+  rejectionReason: string | null;
+}
+
+export interface SupplierRequestInput {
+  legalName: string;
+  rut: string;
+  website: string;
+  contactName: string;
+  contactPhone: string;
+  platform: SupplierPlatform;
+  message?: string;
+}
+
+export interface SubscriptionSummary {
+  state: 'ACTIVE' | 'UPCOMING' | 'EXPIRED' | 'NONE';
+  validUntil: string | null;
+  startsAt: string | null;
+}
+
+export interface MySupplier {
+  id: string;
+  name: string;
+  role: SupplierRole;
+  subscription: SubscriptionSummary;
+}
+
+export type SupplierInvitationLookup =
+  { valid: true; supplierName: string; role: SupplierRole } | { valid: false };
 
 export type ReviewReasonCode =
   | 'UNKNOWN_PACK_SIZE'

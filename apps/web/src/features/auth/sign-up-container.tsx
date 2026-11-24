@@ -8,6 +8,7 @@ import { AuthCard } from '@/components/layout/auth-card';
 import { PageError, PageLoading } from '@/components/layout/page-states';
 import { useResource } from '@/hooks/use-resource';
 import { api } from '@/lib/api/endpoints';
+import type { AccountType } from '@/lib/api/types';
 import { errorMessage, describeError } from '@/lib/errors/messages';
 import { safeNext, withNext } from '@/lib/safe-redirect';
 import { ResendVerification } from './resend-verification';
@@ -39,7 +40,13 @@ export function SignUpContainer() {
       await api.register({
         name: values.name,
         email: values.email,
-        specialty: values.specialty || undefined,
+        // Empty is sent as missing so the API reports it on the field.
+        accountType: (values.accountType || undefined) as AccountType,
+        // A SUPPLIER account must not send a specialty.
+        specialty:
+          values.accountType === 'PROFESSIONAL'
+            ? values.specialty || undefined
+            : undefined,
         password: values.password,
       });
       setRegisteredEmail(values.email);
@@ -99,7 +106,7 @@ export function SignUpContainer() {
   return (
     <AuthCard
       title="Crear cuenta"
-      description="Para profesionales del área odontológica."
+      description="Para profesionales del área odontológica y proveedores de insumos."
       footer={<SignUpFooter signInHref={signInHref} />}
     >
       {resource.status === 'loading' ? <PageLoading /> : null}

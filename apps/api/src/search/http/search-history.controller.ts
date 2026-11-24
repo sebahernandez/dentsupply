@@ -11,6 +11,7 @@ import {
   UseFilters,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { RequireAccountType } from '../../identity/http/account-type.guard.js';
 import {
   CurrentIdentity,
   type AuthenticatedIdentity,
@@ -27,6 +28,7 @@ import { SearchFailedFilter } from './search-failed.filter.js';
  */
 @ApiTags('search')
 @Controller('search/history')
+@RequireAccountType('PROFESSIONAL')
 @UseFilters(SearchFailedFilter)
 export class SearchHistoryController {
   constructor(@Inject(SearchService) private readonly search: SearchService) {}

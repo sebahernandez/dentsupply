@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import type { AccountType } from '@/lib/api/types';
 import { cn } from '@/lib/utils';
 
 export interface AppHeaderProps {
@@ -11,12 +12,21 @@ export interface AppHeaderProps {
   minimal?: boolean;
   /** Staff only: the catalog review entry. */
   showCatalogReview?: boolean;
+  /** Decides which links are offered (the API still enforces the type). */
+  accountType?: AccountType | null;
 }
 
-const LINKS = [
+const PROFESSIONAL_LINKS = [
   { href: '/search', label: 'Buscar' },
   { href: '/history', label: 'Historial' },
   { href: '/clinics', label: 'Clínicas' },
+  { href: '/profile', label: 'Perfil' },
+] as const;
+
+/** A supplier has no search history and no clinics (HU-007). */
+const SUPPLIER_LINKS = [
+  { href: '/search', label: 'Buscar' },
+  { href: '/supplier', label: 'Proveedor' },
   { href: '/profile', label: 'Perfil' },
 ] as const;
 
@@ -27,10 +37,12 @@ export function AppHeader({
   onSignOut,
   minimal = false,
   showCatalogReview = false,
+  accountType = 'PROFESSIONAL',
 }: AppHeaderProps) {
+  const base = accountType === 'SUPPLIER' ? SUPPLIER_LINKS : PROFESSIONAL_LINKS;
   const links = showCatalogReview
-    ? [...LINKS, { href: '/catalog-review', label: 'Revisión de catálogo' }]
-    : LINKS;
+    ? [...base, { href: '/catalog-review', label: 'Revisión de catálogo' }]
+    : base;
   return (
     <header className="border-b">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">

@@ -11,7 +11,9 @@ export function HomeRedirect() {
   const target =
     session.status === 'authenticated'
       ? session.user.profileComplete
-        ? '/clinics'
+        ? session.user.accountType === 'SUPPLIER'
+          ? '/supplier'
+          : '/clinics'
         : '/complete-profile'
       : null;
 

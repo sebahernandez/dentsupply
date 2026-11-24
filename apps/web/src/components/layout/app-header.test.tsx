@@ -35,4 +35,28 @@ describe('AppHeader', () => {
     render(<AppHeader {...props} minimal showCatalogReview />);
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
+
+  it('Cuenta de proveedor: hides history and clinics and offers the supplier area', () => {
+    render(<AppHeader {...props} accountType="SUPPLIER" />);
+    expect(
+      screen.queryByRole('link', { name: 'Historial' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Clínicas' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Proveedor' })).toHaveAttribute(
+      'href',
+      '/supplier',
+    );
+    expect(screen.getByRole('link', { name: 'Buscar' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Perfil' })).toBeInTheDocument();
+  });
+
+  it('a professional never sees the supplier entry', () => {
+    render(<AppHeader {...props} accountType="PROFESSIONAL" />);
+    expect(
+      screen.queryByRole('link', { name: 'Proveedor' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Historial' })).toBeInTheDocument();
+  });
 });

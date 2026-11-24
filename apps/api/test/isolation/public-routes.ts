@@ -26,6 +26,8 @@ export const PUBLIC_ROUTES: Record<string, string> = {
     'credential-bound: the single-use token is the key',
   'POST /invitations/lookup':
     'credential-bound: reveals only validity, clinic name and role of the link holder',
+  'POST /supplier-invitations/lookup':
+    'credential-bound: reveals only validity, supplier name and role of the link holder',
   'POST /search':
     'public: reads the shared catalog; anonymous callers are limited by quota, signed-in callers only write their own history',
   'GET /search/quota':

@@ -89,7 +89,11 @@ export function ProfileContainer() {
       await settle(async () => {
         const { user: updated } = await api.updateProfile(user.id, {
           name: values.name,
-          specialty: values.specialty || undefined,
+          // A SUPPLIER account has no specialty.
+          specialty:
+            user.accountType === 'SUPPLIER'
+              ? undefined
+              : values.specialty || undefined,
         });
         setUser(updated);
         return 'Cambios guardados.';
@@ -208,7 +212,11 @@ export function ProfileContainer() {
 
       <SectionCard
         title="Datos personales"
-        description="Tu nombre y especialidad odontológica."
+        description={
+          user.accountType === 'SUPPLIER'
+            ? 'Tu nombre y el tipo de cuenta.'
+            : 'Tu nombre y especialidad odontológica.'
+        }
       >
         {specialties.status === 'loading' ? <PageLoading /> : null}
         {specialties.status === 'error' ? (

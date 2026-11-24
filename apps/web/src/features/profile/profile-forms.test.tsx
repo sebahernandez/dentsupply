@@ -1,7 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { EmailChangeForm, GooglePanel, PasswordPanel } from './profile-forms';
+import {
+  EmailChangeForm,
+  GooglePanel,
+  PasswordPanel,
+  ProfileDetailsForm,
+} from './profile-forms';
 
 const base = {
   currentEmail: 'ana@example.test',
@@ -96,5 +101,46 @@ describe('PasswordPanel and GooglePanel', () => {
     expect(
       screen.getByRole('button', { name: 'Vincular Google' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('ProfileDetailsForm', () => {
+  const details = {
+    specialties: [{ key: 'ORTHODONTICS', label: 'Ortodoncia' }],
+    pending: false,
+    fieldErrors: {},
+    onSubmit: vi.fn(),
+  };
+
+  it('shows the account type read-only and the specialty to a professional', () => {
+    render(
+      <ProfileDetailsForm
+        {...details}
+        profile={{
+          name: 'Ana',
+          email: 'a@example.test',
+          accountType: 'PROFESSIONAL',
+          specialty: 'ORTHODONTICS',
+        }}
+      />,
+    );
+    expect(screen.getByTestId('account-type')).toHaveTextContent('Profesional');
+    expect(screen.getByLabelText('Especialidad')).toHaveValue('ORTHODONTICS');
+  });
+
+  it('hides the specialty from a supplier account', () => {
+    render(
+      <ProfileDetailsForm
+        {...details}
+        profile={{
+          name: 'Marcela',
+          email: 'm@example.test',
+          accountType: 'SUPPLIER',
+          specialty: null,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('account-type')).toHaveTextContent('Proveedor');
+    expect(screen.queryByLabelText('Especialidad')).not.toBeInTheDocument();
   });
 });

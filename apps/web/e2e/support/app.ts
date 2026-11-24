@@ -31,6 +31,7 @@ export async function createVerifiedUser(
   page: Page,
   user: TestUser,
   specialty = 'GENERAL_DENTISTRY',
+  accountType: 'PROFESSIONAL' | 'SUPPLIER' = 'PROFESSIONAL',
 ): Promise<void> {
   const origin = WEB_ORIGIN;
   const register = await page.request.post('/api/auth/register', {
@@ -38,7 +39,9 @@ export async function createVerifiedUser(
     data: {
       name: user.name,
       email: user.email,
-      specialty,
+      accountType,
+      // A SUPPLIER account must not send a specialty.
+      ...(accountType === 'PROFESSIONAL' ? { specialty } : {}),
       password: user.password,
     },
   });
@@ -74,6 +77,22 @@ export async function signedInUser(
 ): Promise<TestUser> {
   const user = newUser(prefix, name);
   await createVerifiedUser(page, user);
+  const login = await page.request.post('/api/auth/login', {
+    headers: { origin: WEB_ORIGIN },
+    data: { email: user.email, password: user.password },
+  });
+  expect(login.status()).toBe(200);
+  return user;
+}
+
+/** Verified SUPPLIER account + signed-in session on `page`, via the API. */
+export async function signedInSupplier(
+  page: Page,
+  prefix = 'supplier',
+  name = 'Marcela Proveedora',
+): Promise<TestUser> {
+  const user = newUser(prefix, name);
+  await createVerifiedUser(page, user, undefined, 'SUPPLIER');
   const login = await page.request.post('/api/auth/login', {
     headers: { origin: WEB_ORIGIN },
     data: { email: user.email, password: user.password },

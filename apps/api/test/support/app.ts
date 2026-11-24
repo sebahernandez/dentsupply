@@ -106,7 +106,8 @@ export function uniqueEmail(prefix = 'user'): string {
 export interface RegisterOverrides {
   name?: string;
   email?: string;
-  specialty?: string;
+  accountType?: string;
+  specialty?: string | null;
   password?: string;
 }
 
@@ -114,6 +115,7 @@ export function registrationBody(overrides: RegisterOverrides = {}) {
   return {
     name: 'Dra. Camila Rojas',
     email: uniqueEmail(),
+    accountType: 'PROFESSIONAL',
     specialty: Specialty.ORTHODONTICS,
     password: STRONG_PASSWORD,
     ...overrides,
@@ -176,6 +178,8 @@ export async function createGoogleOnlyUser(
       name: 'Google User',
       email,
       emailVerified: true,
+      // A Google account with a specialty is a complete PROFESSIONAL.
+      accountType: 'PROFESSIONAL',
       specialty:
         overrides.specialty === undefined
           ? Specialty.GENERAL_DENTISTRY

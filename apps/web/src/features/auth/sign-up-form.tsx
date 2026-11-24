@@ -2,14 +2,18 @@
 
 import Link from 'next/link';
 import { useRef, type FormEvent } from 'react';
-import { FormError, SelectField, TextField } from '@/components/form/fields';
+import { FormError, TextField } from '@/components/form/fields';
 import { SubmitButton } from '@/components/form/submit-button';
 import { useFocusFirstError } from '@/hooks/use-focus-first-error';
 import type { SpecialtyOption } from '@/lib/api/types';
+import { AccountTypeFields, readAccountType } from './account-type-fields';
 
 export interface SignUpValues {
   name: string;
   email: string;
+  /** Empty until the user picks one. */
+  accountType: string;
+  /** Empty for SUPPLIER accounts (the control is not shown). */
   specialty: string;
   password: string;
 }
@@ -39,7 +43,7 @@ export function SignUpForm({
     onSubmit({
       name: String(data.get('name') ?? ''),
       email: String(data.get('email') ?? ''),
-      specialty: String(data.get('specialty') ?? ''),
+      ...readAccountType(data),
       password: String(data.get('password') ?? ''),
     });
   }
@@ -65,19 +69,13 @@ export function SignUpForm({
         autoComplete="email"
         error={fieldErrors.email}
       />
-      <SelectField
-        name="specialty"
-        label="Especialidad"
-        defaultValue=""
-        error={fieldErrors.specialty}
-      >
-        <option value="">Selecciona tu especialidad</option>
-        {specialties.map((specialty) => (
-          <option key={specialty.key} value={specialty.key}>
-            {specialty.label}
-          </option>
-        ))}
-      </SelectField>
+      <AccountTypeFields
+        specialties={specialties}
+        errors={{
+          accountType: fieldErrors.accountType,
+          specialty: fieldErrors.specialty,
+        }}
+      />
       <TextField
         name="password"
         type="password"

@@ -5,6 +5,8 @@ export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export type SupplierStatus = 'ACTIVE' | 'SUSPENDED';
+export type SourceStatus =
+  'PENDING_VERIFICATION' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REVOKED';
 export type SourceKind = 'SHOPIFY' | 'WOOCOMMERCE' | 'PUBLIC' | 'FILE_IMPORT';
 export type SyncRunStatus = 'RUNNING' | 'COMPLETED' | 'FAILED' | 'PARTIAL';
 export type PublicationStatus =

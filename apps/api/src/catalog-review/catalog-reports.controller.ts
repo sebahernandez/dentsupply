@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ReviewService } from '@dentsupply/catalog';
+import { RequireAccountType } from '../identity/http/account-type.guard.js';
 import {
   CurrentIdentity,
   type AuthenticatedIdentity,
@@ -26,6 +27,7 @@ import { reportSchema } from './schemas.js';
  */
 @ApiTags('catalog')
 @Controller('catalog/publications')
+@RequireAccountType('PROFESSIONAL')
 export class CatalogReportsController {
   constructor(@Inject(ReviewService) private readonly review: ReviewService) {}
 

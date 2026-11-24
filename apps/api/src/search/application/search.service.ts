@@ -128,6 +128,20 @@ export class SearchService {
     });
   }
 
+  /** Search for a SUPPLIER account: no quota and nothing is stored. */
+  async searchWithoutHistory(
+    text: string,
+    filters: SearchFilters | undefined,
+    page: number,
+  ): Promise<SearchPageView> {
+    const outcome = await this.observed(async () => ({
+      view: await this.engine.run(text, filters, page),
+      quota: null,
+      historyEntryId: null,
+    }));
+    return outcome.view;
+  }
+
   /** Re-runs a history entry against the current catalog (a new entry). */
   async rerun(userId: string, entryId: string): Promise<SearchOutcome> {
     const entry = await this.guard(() => this.history.find(userId, entryId));

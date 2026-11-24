@@ -136,7 +136,10 @@ test.describe('HU-029 acceso del personal', () => {
       404,
     );
     const caps = await page.request.get('/api/me/capabilities');
-    expect(await caps.json()).toEqual({ catalogReview: false });
+    expect(await caps.json()).toEqual({
+      catalogReview: false,
+      platformAdmin: false,
+    });
   });
 });
 

@@ -20,7 +20,26 @@ export const ERROR_MESSAGES: Record<string, string> = {
   UNTRUSTED_ORIGIN: 'No pudimos validar el origen de la solicitud.',
   VALIDATION_FAILED: 'Revisa los datos marcados e inténtalo de nuevo.',
   PROFILE_INCOMPLETE:
-    'Completa tu especialidad odontológica para usar la plataforma.',
+    'Completa tu perfil (tipo de cuenta y, si eres profesional, tu especialidad odontológica) para usar la plataforma.',
+  ACCOUNT_TYPE_NOT_ALLOWED:
+    'Esta función no está disponible para el tipo de cuenta que tienes.',
+  ACCOUNT_TYPE_IMMUTABLE:
+    'El tipo de cuenta no se puede cambiar. Para usar el otro tipo, registra otra cuenta con otro correo.',
+  REQUEST_ALREADY_OPEN:
+    'Ya tienes una solicitud en revisión. Puedes cancelarla para enviar otra.',
+  SUPPLIER_ALREADY_REGISTERED:
+    'Esta empresa ya está registrada en DentSupply. Pide acceso al propietario (OWNER) de su cuenta de proveedor.',
+  ALREADY_SUPPLIER_MEMBER: 'Tu cuenta ya pertenece a un proveedor.',
+  SUBSCRIPTION_REQUIRED:
+    'Tu proveedor no tiene una suscripción vigente: solo puedes ver el estado de la suscripción.',
+  SUPPLIER_PERMISSION_DENIED: 'Tu rol en el proveedor no permite esta acción.',
+  SUPPLIER_REQUEST_NOT_ALLOWED:
+    'Necesitas una cuenta verificada para enviar una solicitud de proveedor.',
+  CONFLICT_OF_INTEREST:
+    'No puedes decidir esta solicitud: eres quien la envió o tienes un rol en un proveedor.',
+  LAST_OWNER:
+    'El proveedor debe conservar al menos un propietario (OWNER). Asigna ese rol a otro miembro primero.',
+  REQUEST_NOT_PENDING: 'La solicitud ya no está pendiente.',
   EMAIL_NOT_VERIFIED: 'Debes verificar tu correo antes de ingresar.',
   INVALID_CREDENTIALS: 'Email o contraseña incorrectos.',
   INVALID_LINK: 'El enlace no es válido o venció.',

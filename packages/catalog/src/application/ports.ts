@@ -9,6 +9,7 @@ import type {
   JsonValue,
   PublicationStatus,
   SourceInfo,
+  SourceStatus,
   SyncRunStatus,
 } from '../domain/types.js';
 
@@ -125,6 +126,9 @@ export interface CatalogRepository {
     supplierId: string,
   ): Promise<SourceInfo['supplierStatus'] | null>;
 
+  /** Lifecycle state of the source (HU-030). */
+  getSourceStatus(sourceId: string): Promise<SourceStatus | null>;
+
   findPublications(
     sourceId: string,
     externalIds: string[],
@@ -159,8 +163,27 @@ export interface CatalogRepository {
    */
   markMissingAtSource(sourceId: string, runId: string): Promise<number>;
 
-  /** Supplier suspension: returns how many publications became NOT_CURRENT. */
+  /**
+   * Supplier suspension: the supplier becomes SUSPENDED, its ACTIVE private
+   * integrations SUSPENDED, and the publications of its private integrations
+   * NOT_CURRENT. Returns how many publications became NOT_CURRENT.
+   */
   suspendSupplier(supplierId: string): Promise<number | null>;
+
+  /**
+   * Lifts a suspension: the supplier becomes ACTIVE again and its SUSPENDED
+   * private integrations ACTIVE. Publications stay NOT_CURRENT until a full
+   * reconciliation sees them again. Returns the reactivated source ids, or
+   * null when the supplier does not exist.
+   */
+  reactivateSupplier(supplierId: string): Promise<string[] | null>;
+
+  /**
+   * Disconnects a private integration (HU-041): its credentials are deleted,
+   * the source becomes REVOKED and its publications NOT_CURRENT. Returns
+   * false when the source does not exist.
+   */
+  revokeSource(sourceId: string): Promise<boolean>;
 
   /** Renormalization support (never touches versions or overrides). */
   listPublicationsAfter(

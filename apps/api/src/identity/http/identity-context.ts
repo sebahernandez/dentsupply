@@ -4,7 +4,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import type { Specialty } from '@dentsupply/db';
+import type { AccountType, Specialty } from '@dentsupply/db';
 
 export interface AuthenticatedIdentity {
   user: {
@@ -12,7 +12,9 @@ export interface AuthenticatedIdentity {
     email: string;
     name: string;
     emailVerified: boolean;
-    /** Null while the profile is incomplete. */
+    /** Null until the account chooses its type (Google sign-ups). */
+    accountType: AccountType | null;
+    /** Null while incomplete, and always null for SUPPLIER accounts. */
     specialty: Specialty | null;
   };
   session: {

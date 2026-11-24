@@ -24,6 +24,9 @@ async function fillSignUp(
 ) {
   await page.getByLabel('Nombre').fill(user.name);
   await page.getByLabel('Correo electrónico').fill(user.email);
+  await page
+    .getByLabel('Tipo de cuenta')
+    .selectOption({ label: 'Soy profesional' });
   await page.getByLabel('Especialidad').selectOption({ label: specialtyLabel });
   await page.getByLabel('Contraseña', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
@@ -85,6 +88,9 @@ test.describe('HU-007 registro y verificación', () => {
 
     await page.getByLabel('Nombre').fill(user.name);
     await page.getByLabel('Correo electrónico').fill(user.email);
+    await page
+      .getByLabel('Tipo de cuenta')
+      .selectOption({ label: 'Soy profesional' });
     await page.getByLabel('Especialidad').selectOption({ label: 'Otra' });
     await page.getByLabel('Contraseña', { exact: true }).fill(user.password);
     await page.getByRole('button', { name: 'Crear cuenta' }).click();
@@ -544,6 +550,13 @@ test.describe('HU-008 Google (sin Google configurado)', () => {
 
     await page.goto('/clinics');
     await expect(page).toHaveURL(/\/complete-profile\?next=%2Fclinics$/);
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    await expect(
+      page.locator('p', { hasText: 'Selecciona el tipo de cuenta' }),
+    ).toBeVisible();
+    await page
+      .getByLabel('Tipo de cuenta')
+      .selectOption({ label: 'Soy profesional' });
     await page.getByRole('button', { name: 'Continuar' }).click();
     await expect(
       page.locator('p', { hasText: 'Selecciona tu especialidad' }),

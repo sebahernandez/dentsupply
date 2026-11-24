@@ -109,7 +109,10 @@ export function SearchContainer() {
 
   const outcome = result?.token === token ? result.outcome : null;
   const canReport =
-    session.status === 'authenticated' && session.user.profileComplete;
+    session.status === 'authenticated' &&
+    session.user.profileComplete &&
+    // Only professionals can report a match (the API refuses suppliers).
+    session.user.accountType === 'PROFESSIONAL';
   const validationError =
     outcome?.status === 'error' &&
     isApiError(outcome.error) &&
@@ -138,7 +141,8 @@ export function SearchContainer() {
           onFiltersChange={(filters) => go({ ...input, ...filters, page: 1 })}
         />
       ) : null}
-      {session.status === 'authenticated' ? (
+      {session.status === 'authenticated' &&
+      session.user.accountType === 'PROFESSIONAL' ? (
         <p className="text-sm text-muted-foreground">
           Tus búsquedas quedan guardadas en tu{' '}
           <Link href="/history" className="underline underline-offset-4">

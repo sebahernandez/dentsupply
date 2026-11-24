@@ -9,6 +9,15 @@ import {
   signedInUser,
   type Actor,
 } from '../support/clinics.js';
+import {
+  addSupplierMember,
+  createPrivateSource,
+  createSupplier,
+  inviteToSupplier,
+  platformAdmin,
+  requestBody,
+  supplierUser,
+} from '../support/suppliers.js';
 
 /**
  * Isolation harness (HU-015). Every endpoint that is owner- or tenant-scoped
@@ -36,6 +45,18 @@ export interface IdBundle {
   variantId: string;
   /** An entry of A's private search history (HU-003). */
   historyEntryId: string;
+  /** Supplier Alfa (owner `supplier.owner`) and its private resources (HU-041). */
+  supplierId: string;
+  supplierMemberId: string;
+  supplierInvitationId: string;
+  /** Link token of a pending supplier invitation addressed to a third email. */
+  supplierToken: string;
+  sourceId: string;
+  /** A PENDING supplier request of `supplier.requester`. */
+  supplierRequestId: string;
+  /** PENDING requests the platform admin approves / rejects (HU-039). */
+  approveRequestId: string;
+  rejectRequestId: string;
 }
 
 export interface IsolationWorld {
@@ -51,6 +72,19 @@ export interface IsolationWorld {
   aOnly: IdBundle;
   /** Random ids that exist nowhere. */
   ghost: IdBundle;
+  /** Supplier accounts and the staff admin of the supplier fixtures. */
+  supplier: {
+    /** OWNER of Supplier Alfa (the data under attack). */
+    owner: Actor;
+    /** VIEWER of Supplier Alfa. */
+    viewer: Actor;
+    /** OWNER of Supplier Beta, an outsider to Alfa. */
+    other: Actor;
+    /** SUPPLIER account with a PENDING request. */
+    requester: Actor;
+    /** PLATFORM_ADMIN (a professional account holding the role). */
+    admin: Actor;
+  };
   /** Strings that identify A's private data and must never reach B/O. */
   secrets: string[];
   /**
@@ -76,7 +110,27 @@ export type EndpointKind =
    * gets a 404 identical to a missing resource; unauthenticated callers 401;
    * the reviewer is let in.
    */
-  | 'staff-only';
+  | 'staff-only'
+  /** Acts on the caller's own supplier-side identity. PROFESSIONAL accounts get 403. */
+  | 'supplier-self'
+  /**
+   * `:id` of a resource owned by one SUPPLIER account (its request). Another
+   * supplier account gets a 404 identical to a missing one; PROFESSIONAL 403.
+   */
+  | 'supplier-owner'
+  /**
+   * Scoped by `:supplierId`. Outsiders (another supplier's member) get a 404
+   * identical to a missing supplier, PROFESSIONAL accounts a 403, and a
+   * VIEWER of the supplier a 403 unless `viewerAllowed`.
+   */
+  | 'supplier-tenant'
+  /** Supplier invitation link addressed to someone else: rejected. */
+  | 'supplier-token'
+  /**
+   * PLATFORM_ADMIN only. Everyone without the role gets a 404 identical to a
+   * missing resource, unauthenticated callers 401, the admin is let in.
+   */
+  | 'platform-admin';
 
 export interface IsolationEndpoint {
   /** "METHOD /nest/:template", exactly as the router declares it. */
@@ -97,6 +151,12 @@ export interface IsolationEndpoint {
   rejectedStatus?: number;
   /** staff-only: status the reviewer gets (default 200). */
   reviewerStatus?: number;
+  /** supplier-tenant: a VIEWER of the supplier may use it (default: 403). */
+  viewerAllowed?: boolean;
+  /** supplier-tenant GET: also check the owner reads it without foreign data. */
+  readableByOwner?: boolean;
+  /** platform-admin: status the admin gets (default 200). */
+  adminStatus?: number;
 }
 
 /** Minimal catalog rows: one active publication and one canonical variant. */
@@ -235,6 +295,67 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
   const sessions = await t.prisma.session.findMany({
     where: { userId: a.userId },
   });
+
+  // --- suppliers (HU-038..HU-041) ---
+  const alfaOwner = await supplierUser(t, 'Dueña de Alfa Secreta');
+  const alfaViewer = await supplierUser(t, 'Lector de Alfa Secreto');
+  const betaOwner = await supplierUser(t, 'Dueño de Beta');
+  const requester = await supplierUser(t, 'Solicitante Pendiente');
+  const approveRequester = await supplierUser(t, 'Solicitante A Aprobar');
+  const rejectRequester = await supplierUser(t, 'Solicitante A Rechazar');
+  const admin = await platformAdmin(t, 'Admin de Plataforma');
+  const alfa = await createSupplier(t, alfaOwner, {
+    name: 'Proveedor Alfa Secreto SpA',
+  });
+  await createSupplier(t, betaOwner, { name: 'Proveedor Beta SpA' });
+  const viewerMemberId = await addSupplierMember(
+    t,
+    alfa.supplierId,
+    alfaViewer,
+    'VIEWER',
+  );
+  void viewerMemberId;
+  await t.prisma.subscriptionPeriod.updateMany({
+    where: { supplierId: alfa.supplierId },
+    data: { paymentReference: 'PAGO-ALFA-SECRETO' },
+  });
+  const alfaSource = await createPrivateSource(t, alfa.supplierId);
+  await t.prisma.source.update({
+    where: { id: alfaSource.sourceId },
+    data: { name: 'Tienda Alfa Secreta' },
+  });
+  await t.prisma.sourceCredential.update({
+    where: { id: alfaSource.credentialId },
+    data: { ciphertext: 'ciphertext-alfa-secreto' },
+  });
+  const supplierInvite = await inviteToSupplier(
+    t,
+    alfaOwner,
+    alfa.supplierId,
+    uniqueEmail('invitado-alfa'),
+    'MANAGER',
+  );
+  const submit = async (actor: Actor, legalName: string) =>
+    (
+      await actor
+        .req('post', '/supplier-requests', requestBody({ legalName }))
+        .expect(201)
+    ).body.request.id as string;
+  const supplierRequestId = await submit(requester, 'Empresa Pendiente SpA');
+  const approveRequestId = await submit(approveRequester, 'Empresa A Aprobar');
+  const rejectRequestId = await submit(rejectRequester, 'Empresa A Rechazar');
+  const supplierIds = {
+    supplierId: alfa.supplierId,
+    supplierMemberId: alfa.ownerMembershipId,
+    supplierInvitationId: supplierInvite.invitationId,
+    supplierToken: supplierInvite.token,
+    sourceId: alfaSource.sourceId,
+    supplierRequestId,
+    approveRequestId,
+    rejectRequestId,
+  };
+  t.mailer.clear();
+
   return {
     t,
     a,
@@ -249,6 +370,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       invitationId: sharedInvite.invitationId,
       token: sharedInvite.token,
       historyEntryId: historyEntry.id,
+      ...supplierIds,
       ...catalog,
     },
     aOnly: {
@@ -259,6 +381,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       invitationId: aInvite.invitationId,
       token: aInvite.token,
       historyEntryId: historyEntry.id,
+      ...supplierIds,
       ...catalog,
     },
     ghost: {
@@ -271,6 +394,21 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       publicationId: randomUUID(),
       variantId: randomUUID(),
       historyEntryId: randomUUID(),
+      supplierId: randomUUID(),
+      supplierMemberId: randomUUID(),
+      supplierInvitationId: randomUUID(),
+      supplierToken: 'ghost-supplier-token',
+      sourceId: randomUUID(),
+      supplierRequestId: randomUUID(),
+      approveRequestId: randomUUID(),
+      rejectRequestId: randomUUID(),
+    },
+    supplier: {
+      owner: alfaOwner,
+      viewer: alfaViewer,
+      other: betaOwner,
+      requester,
+      admin,
     },
     identity: [a.email, a.name],
     secrets: [
@@ -281,6 +419,15 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       'Clínica Solo de A',
       'consulta privada de alicia',
       historyEntry.id,
+      // Supplier Alfa's private data (must never reach another supplier).
+      alfa.supplierId,
+      'Proveedor Alfa Secreto SpA',
+      'PAGO-ALFA-SECRETO',
+      'Tienda Alfa Secreta',
+      'ciphertext-alfa-secreto',
+      alfaOwner.email,
+      alfaViewer.email,
+      supplierInvite.token,
     ],
   };
 }
@@ -343,6 +490,28 @@ export async function snapshot(world: IsolationWorld): Promise<string> {
     roles: await prisma.platformRoleAssignment.findMany({
       orderBy: { id: 'asc' },
     }),
+    // Supplier state that a supplier route could change (HU-038..HU-041).
+    suppliers: stripUpdated(
+      await prisma.supplier.findMany({ orderBy: { id: 'asc' } }),
+    ),
+    supplierMemberships: await prisma.supplierMembership.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    supplierInvitations: await prisma.supplierInvitation.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    supplierRequests: stripUpdated(
+      await prisma.supplierRequest.findMany({ orderBy: { id: 'asc' } }),
+    ),
+    periods: await prisma.subscriptionPeriod.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    sources: stripUpdated(
+      await prisma.source.findMany({ orderBy: { id: 'asc' } }),
+    ),
+    credentials: stripUpdated(
+      await prisma.sourceCredential.findMany({ orderBy: { id: 'asc' } }),
+    ),
     reviewAudit: await prisma.auditEvent.count({
       where: {
         action: {
@@ -371,6 +540,21 @@ function send(
     endpoint.path(ids),
     endpoint.body?.(ids, world),
   );
+}
+
+/** The same request with no session at all (but a trusted Origin). */
+function unauthenticatedCall(
+  endpoint: IsolationEndpoint,
+  ids: IdBundle,
+  world: IsolationWorld,
+): Test {
+  const [method] = endpoint.route.split(' ');
+  const request = world.t
+    .http()
+    [method!.toLowerCase() as 'get'](endpoint.path(ids))
+    .set('Origin', 'http://localhost:3000');
+  const body = endpoint.body?.(ids, world);
+  return body === undefined ? request : request.send(body as object);
 }
 
 function expectNoSecrets(
@@ -476,6 +660,112 @@ export async function assertIsolated(
       expect(unauthenticated.status).toBe(401);
       break;
     }
+    case 'supplier-self': {
+      // A PROFESSIONAL account is refused by the backend (capability gate).
+      for (const actor of [a, b]) {
+        const res = await send(actor, endpoint, shared, world);
+        expect(res.status, endpoint.route).toBe(403);
+        expect(res.body.code).toBe('ACCOUNT_TYPE_NOT_ALLOWED');
+      }
+      const unauthenticated = await unauthenticatedCall(
+        endpoint,
+        shared,
+        world,
+      );
+      expect(unauthenticated.status).toBe(401);
+      break;
+    }
+    case 'supplier-owner': {
+      const missing = await send(world.supplier.other, endpoint, ghost, world);
+      expect(missing.status).toBe(404);
+      // Another supplier account asking for the requester's resource.
+      const real = await send(world.supplier.other, endpoint, shared, world);
+      expect(real.status).toBe(404);
+      expect(real.body).toEqual(missing.body);
+      expectNoSecrets(real.body, world);
+      for (const actor of [a, b, outsider]) {
+        const res = await send(actor, endpoint, shared, world);
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('ACCOUNT_TYPE_NOT_ALLOWED');
+      }
+      const unauthenticated = await unauthenticatedCall(
+        endpoint,
+        shared,
+        world,
+      );
+      expect(unauthenticated.status).toBe(401);
+      break;
+    }
+    case 'supplier-tenant': {
+      const { other, viewer, owner } = world.supplier;
+      // Outsider (owner of ANOTHER supplier): identical to a missing supplier.
+      const missing = await send(other, endpoint, ghost, world);
+      expect(missing.status).toBe(404);
+      const crossTenant = await send(other, endpoint, shared, world);
+      expect(crossTenant.status).toBe(404);
+      expect(crossTenant.body).toEqual(missing.body);
+      expectNoSecrets(crossTenant.body, world);
+      // A supplier member's own supplier id with a foreign resource id: 404 too.
+      // PROFESSIONAL accounts never reach a supplier route.
+      for (const actor of [a, b, outsider]) {
+        const res = await send(actor, endpoint, shared, world);
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('ACCOUNT_TYPE_NOT_ALLOWED');
+      }
+      if (!endpoint.viewerAllowed) {
+        const asViewer = await send(viewer, endpoint, shared, world);
+        expect(asViewer.status, `${endpoint.route} as VIEWER`).toBe(403);
+        expect(asViewer.body.code).toBe('SUPPLIER_PERMISSION_DENIED');
+      }
+      const unauthenticated = await unauthenticatedCall(
+        endpoint,
+        shared,
+        world,
+      );
+      expect(unauthenticated.status).toBe(401);
+      if (endpoint.readableByOwner) {
+        const asOwner = await send(owner, endpoint, shared, world);
+        expect(asOwner.status).toBe(200);
+        // The owner's own data is theirs: only Beta's owner must never see it.
+      }
+      break;
+    }
+    case 'supplier-token': {
+      // Another SUPPLIER account (verified, other email) holds a valid session.
+      const res = await send(world.supplier.other, endpoint, shared, world);
+      expect(res.status).toBe(endpoint.rejectedStatus ?? 403);
+      for (const actor of [a, b]) {
+        const professional = await send(actor, endpoint, shared, world);
+        expect(professional.status).toBe(403);
+        expect(professional.body.code).toBe('ACCOUNT_TYPE_NOT_ALLOWED');
+      }
+      const unauthenticated = await unauthenticatedCall(
+        endpoint,
+        shared,
+        world,
+      );
+      expect(unauthenticated.status).toBe(401);
+      break;
+    }
+    case 'platform-admin': {
+      const { owner, other, requester } = world.supplier;
+      const missing = await send(outsider, endpoint, ghost, world);
+      expect(missing.status).toBe(404);
+      for (const actor of [a, b, outsider, owner, other, requester]) {
+        for (const ids of [shared, ghost]) {
+          const res = await send(actor, endpoint, ids, world);
+          expect(res.status, `${endpoint.route} as non-admin`).toBe(404);
+          expect(res.body).toEqual(missing.body);
+        }
+      }
+      const unauthenticated = await unauthenticatedCall(
+        endpoint,
+        shared,
+        world,
+      );
+      expect(unauthenticated.status).toBe(401);
+      break;
+    }
     case 'token': {
       // B holds a valid session but the link is addressed to someone else.
       const res = await send(b, endpoint, shared, world);
@@ -491,6 +781,13 @@ export async function assertIsolated(
   }
 
   expect(await snapshot(world), `${endpoint.route} changed state`).toBe(before);
+
+  if (endpoint.kind === 'platform-admin') {
+    const res = await send(world.supplier.admin, endpoint, shared, world);
+    expect(res.status, `${endpoint.route} as PLATFORM_ADMIN`).toBe(
+      endpoint.adminStatus ?? 200,
+    );
+  }
 
   if (endpoint.kind === 'staff-only') {
     // The reviewer is let in (after the attacks, since this may change state).

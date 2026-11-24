@@ -19,7 +19,7 @@ const repoFile = (name: string) =>
   fileURLToPath(new URL(`../../../../data/catalog/${name}`, import.meta.url));
 
 /** In-memory feed: drives the REAL ingestion service with fictitious items. */
-class InMemoryFeed implements PublicationFeed {
+export class InMemoryFeed implements PublicationFeed {
   constructor(private readonly items: FeedItem[]) {}
   async open(_source: SourceInfo): Promise<FeedStream> {
     const items = this.items;

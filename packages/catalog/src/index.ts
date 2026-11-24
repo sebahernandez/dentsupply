@@ -30,3 +30,7 @@ export * from './infrastructure/canonical-snapshot.js';
 export * from './infrastructure/matching-service.js';
 export * from './infrastructure/platform-roles.js';
 export * from './infrastructure/review-service.js';
+export * from './subscriptions/subscription-policy.js';
+export * from './subscriptions/subscription-mail.js';
+export * from './subscriptions/sync-request-outbox.js';
+export * from './subscriptions/subscription-lifecycle-service.js';

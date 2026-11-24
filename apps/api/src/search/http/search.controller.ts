@@ -14,6 +14,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { OptionalAuth } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
+import { RequireAccountType } from '../../identity/http/account-type.guard.js';
 import {
   CurrentIdentity,
   type AuthenticatedIdentity,
@@ -39,6 +40,7 @@ function identityOf(request: Request): AuthenticatedIdentity | null {
  *
  * Anonymous callers are limited by the signed visitor cookie and by their
  * network (see AnonymousQuotaService); authenticated callers are not.
+ * SUPPLIER accounts search without quota and without history.
  */
 @ApiTags('search')
 @Controller('search')
@@ -60,6 +62,16 @@ export class SearchController {
   ) {
     const identity = identityOf(request);
     const page = body.page ?? 1;
+    if (identity?.user.accountType === 'SUPPLIER') {
+      // A supplier account searches like a signed-in user (no quota) but has
+      // no private history: nothing about its searches is stored.
+      const view = await this.search.searchWithoutHistory(
+        body.query,
+        body.filters,
+        page,
+      );
+      return { ...view, quota: null, historyEntryId: null };
+    }
     if (identity) {
       const outcome = await this.search.searchAuthenticated(
         identity.user.id,
@@ -104,6 +116,7 @@ export class SearchController {
    * user (HU-002). It is never executed by this call.
    */
   @Get('pending')
+  @RequireAccountType('PROFESSIONAL')
   async pending(
     @Req() request: Request,
     @CurrentIdentity() identity: AuthenticatedIdentity,
@@ -117,6 +130,7 @@ export class SearchController {
 
   /** The user accepted: executes the query (page 1), saves it in the history. */
   @Post('pending/accept')
+  @RequireAccountType('PROFESSIONAL')
   @HttpCode(HttpStatus.OK)
   async accept(
     @Req() request: Request,
@@ -136,6 +150,7 @@ export class SearchController {
   }
 
   @Delete('pending')
+  @RequireAccountType('PROFESSIONAL')
   @HttpCode(HttpStatus.NO_CONTENT)
   async dismiss(
     @Req() request: Request,

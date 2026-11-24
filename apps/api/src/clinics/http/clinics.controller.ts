@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { ClinicRole } from '@dentsupply/db';
+import { RequireAccountType } from '../../identity/http/account-type.guard.js';
 import {
   CurrentIdentity,
   type AuthenticatedIdentity,
@@ -33,6 +34,7 @@ import {
  */
 @ApiTags('clinics')
 @Controller('clinics')
+@RequireAccountType('PROFESSIONAL')
 export class ClinicsController {
   constructor(
     @Inject(ClinicsService) private readonly clinics: ClinicsService,

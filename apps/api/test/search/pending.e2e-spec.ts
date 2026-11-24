@@ -153,7 +153,7 @@ describe('HU-002 Continuidad tras registro', () => {
         .put(`/users/${actor.userId}/profile`)
         .set('Origin', WEB_ORIGIN)
         .set('Cookie', actor.cookie)
-        .send({ specialty: 'GENERAL_DENTISTRY' })
+        .send({ accountType: 'PROFESSIONAL', specialty: 'GENERAL_DENTISTRY' })
         .expect(200);
 
       const offer = await asUser(
@@ -421,6 +421,7 @@ describe('HU-002 Continuidad tras registro', () => {
         .send({
           name: 'Dra. Sin Verificar',
           email,
+          accountType: 'PROFESSIONAL',
           specialty: 'ORTHODONTICS',
           password: 'correct horse battery staple',
         })

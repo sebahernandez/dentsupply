@@ -15,8 +15,14 @@ import {
   EMAIL_CHANGE_TTL_MS,
   RECENT_GOOGLE_AUTH_MS,
 } from '../domain/session-policy.js';
+import {
+  rejectProfileUpdate,
+  type ProfileUpdateRejection,
+} from '../domain/account-type.js';
 import type { Specialty } from '../domain/specialty.js';
+import type { AccountType } from '@dentsupply/db';
 import { apiError } from '../http/api-error.js';
+import { validationException } from '../http/validation.js';
 import type { AuthenticatedIdentity } from '../http/identity-context.js';
 import { CredentialsService } from './credentials.service.js';
 import { IdentityNotifier } from './identity-notifier.js';
@@ -54,16 +60,49 @@ export class ProfileService {
 
   async updateProfile(
     userId: string,
-    input: { name?: string; specialty?: Specialty },
+    input: { name?: string; specialty?: Specialty; accountType?: AccountType },
   ): Promise<ProfileDto> {
-    const user = await this.prisma.user.update({
+    const current = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.specialty !== undefined
-          ? { specialty: input.specialty }
-          : {}),
-      },
+      select: { accountType: true, specialty: true },
+    });
+    const rejection = rejectProfileUpdate(current, input);
+    if (rejection) throw this.profileRejection(rejection);
+
+    // The type is chosen once: the conditional write loses to a concurrent
+    // choice instead of overwriting it (and a trigger forbids any change).
+    if (input.accountType !== undefined && current.accountType === null) {
+      const claimed = await this.prisma.user.updateMany({
+        where: { id: userId, accountType: null },
+        data: {
+          accountType: input.accountType,
+          ...(input.accountType === 'PROFESSIONAL'
+            ? { specialty: input.specialty }
+            : {}),
+          ...(input.name !== undefined ? { name: input.name } : {}),
+        },
+      });
+      if (claimed.count !== 1) {
+        const winner = await this.prisma.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { accountType: true, specialty: true },
+        });
+        const again = rejectProfileUpdate(winner, input);
+        if (again) throw this.profileRejection(again);
+      }
+    } else {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.specialty !== undefined
+            ? { specialty: input.specialty }
+            : {}),
+        },
+      });
+    }
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
       include: { accounts: ACCOUNT_SELECT },
     });
     await this.audit.record({
@@ -76,6 +115,35 @@ export class ProfileService {
       metadata: { fields: Object.keys(input) },
     });
     return toProfileDto(user);
+  }
+
+  private profileRejection(rejection: ProfileUpdateRejection) {
+    switch (rejection.code) {
+      case 'ACCOUNT_TYPE_IMMUTABLE':
+        return apiError(
+          HttpStatus.CONFLICT,
+          'ACCOUNT_TYPE_IMMUTABLE',
+          'El tipo de cuenta no se puede cambiar. Para usar el otro tipo, registra otra cuenta con otro correo.',
+        );
+      case 'ACCOUNT_TYPE_REQUIRED':
+        return validationException([
+          {
+            path: [rejection.field],
+            message: 'Elige primero el tipo de cuenta',
+          },
+        ]);
+      case 'SPECIALTY_REQUIRED':
+        return validationException([
+          { path: [rejection.field], message: 'Este campo es obligatorio' },
+        ]);
+      case 'SPECIALTY_NOT_ALLOWED':
+        return validationException([
+          {
+            path: [rejection.field],
+            message: 'Las cuentas de proveedor no llevan especialidad',
+          },
+        ]);
+    }
   }
 
   /**

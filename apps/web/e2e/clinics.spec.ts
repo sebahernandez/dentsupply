@@ -240,6 +240,9 @@ test.describe('HU-013 invitaciones y HU-014 membresías', () => {
     await guestPage.getByLabel('Nombre').fill(guest.name);
     await guestPage.getByLabel('Correo electrónico').fill(guest.email);
     await guestPage
+      .getByLabel('Tipo de cuenta')
+      .selectOption({ label: 'Soy profesional' });
+    await guestPage
       .getByLabel('Especialidad')
       .selectOption({ label: 'Periodoncia' });
     await guestPage

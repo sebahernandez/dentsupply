@@ -346,6 +346,7 @@ describe('HU-012 Crear clínica', () => {
       // Completing the specialty unlocks it.
       await google
         .req('put', `/users/${google.userId}/profile`, {
+          accountType: 'PROFESSIONAL',
           specialty: 'ENDODONTICS',
         })
         .expect(200);

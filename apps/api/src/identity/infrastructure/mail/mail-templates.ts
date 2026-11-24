@@ -42,7 +42,59 @@ const CLINIC_ROLE_LABELS = {
   MEMBER: 'miembro',
 } as const;
 
+const SUPPLIER_ROLE_LABELS = {
+  OWNER: 'propietario (OWNER)',
+  MANAGER: 'gestor (MANAGER)',
+  VIEWER: 'solo lectura (VIEWER)',
+} as const;
+
 export const mailTemplates = {
+  supplierRequestSubmitted: (input: {
+    legalName: string;
+    rut: string;
+    link: string;
+  }) =>
+    render(
+      `Nueva solicitud de proveedor: ${input.legalName}`,
+      [
+        `Una cuenta de proveedor envió una solicitud para "${input.legalName}" (RUT ${input.rut}).`,
+        'Revísala en la cola de solicitudes de proveedor.',
+      ],
+      { label: 'Abrir la cola', link: input.link },
+    ),
+
+  supplierRequestApproved: (input: { legalName: string; link: string }) =>
+    render(
+      'Tu solicitud de proveedor fue aprobada',
+      [
+        `La solicitud de "${input.legalName}" fue aprobada y tu cuenta quedó como propietario (OWNER) del proveedor.`,
+        'Tu suscripción aún no está activa: el panel y las integraciones se habilitan cuando el equipo de DentSupply registre tu período de suscripción.',
+      ],
+      { label: 'Ir a mi cuenta', link: input.link },
+    ),
+
+  supplierRequestRejected: (input: { legalName: string; reason: string }) =>
+    render('Tu solicitud de proveedor no fue aprobada', [
+      `La solicitud de "${input.legalName}" no fue aprobada.`,
+      `Motivo: ${input.reason}`,
+      'Puedes enviar una nueva solicitud cuando quieras.',
+    ]),
+
+  supplierInvitation: (
+    supplierName: string,
+    role: keyof typeof SUPPLIER_ROLE_LABELS,
+    link: string,
+  ) =>
+    render(
+      `Te invitaron al proveedor ${supplierName} en DentSupply`,
+      [
+        `Te invitaron a unirte al proveedor "${supplierName}" como ${SUPPLIER_ROLE_LABELS[role]}.`,
+        'Abre el siguiente enlace con la cuenta de proveedor de este correo. Es de un solo uso y vence en 7 días. Una cuenta de proveedor solo puede pertenecer a un proveedor.',
+        'Si no esperabas esta invitación, ignora este mensaje.',
+      ],
+      { label: 'Ver invitación', link },
+    ),
+
   clinicInvitation: (
     clinicName: string,
     role: keyof typeof CLINIC_ROLE_LABELS,

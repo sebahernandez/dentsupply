@@ -23,6 +23,7 @@ import {
   SPECIALTY_LABELS,
   type Specialty,
 } from '../domain/specialty.js';
+import type { AccountType } from '@dentsupply/db';
 import { IDENTITY_CONFIG, type IdentityConfig } from '../identity.config.js';
 import {
   AllowIncompleteProfile,
@@ -78,7 +79,7 @@ export class ProfileController {
     @CurrentIdentity() identity: AuthenticatedIdentity,
     @Param('userId', { schema: uuidSchema }) userId: string,
     @Body({ schema: updateProfileSchema })
-    body: { name?: string; specialty?: Specialty },
+    body: { name?: string; specialty?: Specialty; accountType?: AccountType },
   ) {
     this.assertOwn(identity, userId);
     return { user: await this.profile.updateProfile(userId, body) };

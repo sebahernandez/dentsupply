@@ -31,7 +31,8 @@ export function ProfileDetailsForm({
   fieldErrors,
   onSubmit,
 }: FormStateProps & {
-  profile: Pick<Profile, 'name' | 'email' | 'specialty'>;
+  profile: Pick<Profile, 'name' | 'email' | 'specialty'> &
+    Partial<Pick<Profile, 'accountType'>>;
   specialties: SpecialtyOption[];
   onSubmit: (values: { name: string; specialty: string }) => void;
 }) {
@@ -63,19 +64,30 @@ export function ProfileDetailsForm({
         defaultValue={profile.name}
         error={fieldErrors.name}
       />
-      <SelectField
-        name="specialty"
-        label="Especialidad"
-        defaultValue={profile.specialty ?? ''}
-        error={fieldErrors.specialty}
-      >
-        <option value="">Selecciona tu especialidad</option>
-        {specialties.map((specialty) => (
-          <option key={specialty.key} value={specialty.key}>
-            {specialty.label}
-          </option>
-        ))}
-      </SelectField>
+      {profile.accountType ? (
+        <p className="text-sm text-muted-foreground" data-testid="account-type">
+          Tipo de cuenta:{' '}
+          <strong className="text-foreground">
+            {profile.accountType === 'SUPPLIER' ? 'Proveedor' : 'Profesional'}
+          </strong>{' '}
+          (no se puede cambiar).
+        </p>
+      ) : null}
+      {profile.accountType === 'SUPPLIER' ? null : (
+        <SelectField
+          name="specialty"
+          label="Especialidad"
+          defaultValue={profile.specialty ?? ''}
+          error={fieldErrors.specialty}
+        >
+          <option value="">Selecciona tu especialidad</option>
+          {specialties.map((specialty) => (
+            <option key={specialty.key} value={specialty.key}>
+              {specialty.label}
+            </option>
+          ))}
+        </SelectField>
+      )}
       <div className="flex items-center gap-3">
         <SubmitButton
           pending={pending}

@@ -161,6 +161,9 @@ test.describe('HU-002 continuidad tras el registro', () => {
     await page.goto('/complete-profile?next=%2Fsearch');
     await expect(shown(page, 'pending-search')).toHaveCount(0);
     await page
+      .getByLabel('Tipo de cuenta')
+      .selectOption({ label: 'Soy profesional' });
+    await page
       .getByLabel('Especialidad')
       .selectOption({ label: 'Periodoncia' });
     await page.getByRole('button', { name: 'Continuar' }).click();

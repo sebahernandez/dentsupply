@@ -69,6 +69,7 @@ function ShellHeader() {
       signingOut={signingOut}
       onSignOut={handleSignOut}
       minimal={!session.user.profileComplete}
+      accountType={session.user.accountType}
       showCatalogReview={
         capabilities.status === 'ready' &&
         capabilities.capabilities.catalogReview

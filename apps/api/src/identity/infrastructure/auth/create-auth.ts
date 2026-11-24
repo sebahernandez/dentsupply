@@ -174,6 +174,7 @@ export function createAuth(deps: AuthDeps) {
     user: {
       additionalFields: {
         // Null until the profile is complete (Google sign-ups).
+        accountType: { type: 'string', required: false, input: true },
         specialty: { type: 'string', required: false, input: true },
       },
     },

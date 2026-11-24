@@ -108,11 +108,17 @@ describe('HU-029 Capacidades del usuario (navegación web)', () => {
     const asReviewer = await reviewer
       .req('get', '/me/capabilities')
       .expect(200);
-    expect(asReviewer.body).toEqual({ catalogReview: true });
+    expect(asReviewer.body).toEqual({
+      catalogReview: true,
+      platformAdmin: false,
+    });
     const asProfessional = await professional
       .req('get', '/me/capabilities')
       .expect(200);
-    expect(asProfessional.body).toEqual({ catalogReview: false });
+    expect(asProfessional.body).toEqual({
+      catalogReview: false,
+      platformAdmin: false,
+    });
     await t.http().get('/me/capabilities').expect(401);
   });
 
@@ -121,7 +127,7 @@ describe('HU-029 Capacidades del usuario (navegación web)', () => {
       where: { userId: reviewer.userId },
     });
     const res = await reviewer.req('get', '/me/capabilities').expect(200);
-    expect(res.body).toEqual({ catalogReview: false });
+    expect(res.body).toEqual({ catalogReview: false, platformAdmin: false });
   });
 });
 

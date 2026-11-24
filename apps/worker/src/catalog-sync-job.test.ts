@@ -179,3 +179,64 @@ describe('handleCatalogMatchJob', () => {
     expect(runMatch).not.toHaveBeenCalled();
   });
 });
+
+describe('handleCatalogSyncJob (reconciliación sin archivo)', () => {
+  const REQUEST_ID = '8c5a1d2e-0f4b-4c6d-9a7e-1b2c3d4e5f60';
+
+  it('sin conector la reconciliación se informa como omitida y no toca nada', async () => {
+    const runSync = vi.fn();
+    const result = await handleCatalogSyncJob(
+      {
+        sourceId: SOURCE,
+        reason: 'SUBSCRIPTION_REACTIVATED',
+        requestId: REQUEST_ID,
+      },
+      { importDir: '/data/imports', runSync },
+    );
+    expect(result).toEqual({
+      status: 'SKIPPED',
+      sourceId: SOURCE,
+      reason: 'NO_CONNECTOR',
+    });
+    expect(runSync).not.toHaveBeenCalled();
+  });
+
+  it('con conector la ejecuta y luego clasifica la fuente', async () => {
+    const reconcileSource = vi.fn().mockResolvedValue(summary('COMPLETED'));
+    const runMatch = vi.fn().mockResolvedValue(undefined);
+    const result = await handleCatalogSyncJob(
+      { sourceId: SOURCE, reason: 'SUBSCRIPTION_REACTIVATED' },
+      {
+        importDir: '/data/imports',
+        runSync: vi.fn(),
+        reconcileSource,
+        runMatch,
+      },
+    );
+    expect(reconcileSource).toHaveBeenCalledWith(
+      SOURCE,
+      'SUBSCRIPTION_REACTIVATED',
+    );
+    expect(runMatch).toHaveBeenCalledWith(SOURCE);
+    expect(result).toMatchObject({ status: 'COMPLETED' });
+  });
+
+  it('una reconciliación fallida hace fallar el job para reintentarla', async () => {
+    const reconcileSource = vi.fn().mockResolvedValue(summary('FAILED'));
+    await expect(
+      handleCatalogSyncJob(
+        { sourceId: SOURCE, reason: 'SUBSCRIPTION_REACTIVATED' },
+        { importDir: '/data/imports', runSync: vi.fn(), reconcileSource },
+      ),
+    ).rejects.toThrow(/failed/);
+  });
+
+  it('rechaza una carga sin fuente válida', async () => {
+    await expect(
+      handleCatalogSyncJob(
+        { sourceId: 'no-es-uuid', reason: 'x' },
+        { importDir: '/data/imports', runSync: vi.fn() },
+      ),
+    ).rejects.toThrow();
+  });
+});

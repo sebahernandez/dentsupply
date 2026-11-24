@@ -49,4 +49,42 @@ export class SupplierSuspensionService {
     }
     return { publicationsMarked: marked };
   }
+
+  /**
+   * Lifts a suspension (HU-040 reactivation): the supplier and its suspended
+   * private integrations become ACTIVE. Their publications stay NOT_CURRENT
+   * until the caller runs a full reconciliation. Idempotent.
+   */
+  async reactivate(supplierId: string): Promise<{ sourceIds: string[] }> {
+    const sourceIds = await this.deps.store.transaction((repo) =>
+      repo.reactivateSupplier(supplierId),
+    );
+    if (sourceIds === null) throw new SupplierNotFoundError(supplierId);
+    await this.safeAudit({
+      action: 'catalog.supplier.reactivated',
+      result: 'success',
+      targetType: 'supplier',
+      targetId: supplierId,
+      metadata: { sourcesReactivated: sourceIds.length },
+    });
+    return { sourceIds };
+  }
+
+  /** Disconnects one private integration (HU-041). Idempotent. */
+  async revokeSource(sourceId: string): Promise<boolean> {
+    return this.deps.store.transaction((repo) => repo.revokeSource(sourceId));
+  }
+
+  private async safeAudit(
+    event: Parameters<AuditLog['record']>[0],
+  ): Promise<void> {
+    try {
+      await this.deps.audit.record(event);
+    } catch (error) {
+      (this.deps.logger ?? noopLogger).error(
+        { errorCode: error instanceof Error ? error.name : 'UnknownError' },
+        'failed to record audit event',
+      );
+    }
+  }
 }

@@ -3,7 +3,7 @@ import type { BrandEntry } from '../domain/brand-dictionary.js';
 import { D, decimalToString } from '../domain/decimal.js';
 import type { Normalization } from '../domain/normalizer.js';
 import type { OfferValues } from '../domain/offer.js';
-import type { JsonValue, SourceInfo } from '../domain/types.js';
+import type { JsonValue, SourceInfo, SourceStatus } from '../domain/types.js';
 import type {
   CatalogRepository,
   CatalogStore,
@@ -164,6 +164,14 @@ export class PrismaCatalogRepository implements CatalogRepository {
     return rows[0]?.status ?? null;
   }
 
+  async getSourceStatus(sourceId: string): Promise<SourceStatus | null> {
+    const row = await this.db.source.findUnique({
+      where: { id: sourceId },
+      select: { status: true },
+    });
+    return row?.status ?? null;
+  }
+
   async findPublications(
     sourceId: string,
     externalIds: string[],
@@ -286,6 +294,15 @@ export class PrismaCatalogRepository implements CatalogRepository {
       where: { id: supplierId },
       data: { status: 'SUSPENDED' },
     });
+    // Only ACTIVE integrations: a PAUSED or REVOKED one keeps its own state.
+    await this.db.source.updateMany({
+      where: {
+        supplierId,
+        isPrivateIntegration: true,
+        status: 'ACTIVE',
+      },
+      data: { status: 'SUSPENDED' },
+    });
     const result = await this.db.publication.updateMany({
       where: {
         supplierId,
@@ -295,6 +312,57 @@ export class PrismaCatalogRepository implements CatalogRepository {
       data: { status: 'NOT_CURRENT' },
     });
     return result.count;
+  }
+
+  async reactivateSupplier(supplierId: string): Promise<string[] | null> {
+    const rows = await this.db.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT "id" FROM "suppliers" WHERE "id" = ${supplierId}::uuid FOR UPDATE`,
+    );
+    if (rows.length === 0) return null;
+    await this.db.supplier.update({
+      where: { id: supplierId },
+      data: { status: 'ACTIVE' },
+    });
+    const suspended = await this.db.source.findMany({
+      where: {
+        supplierId,
+        isPrivateIntegration: true,
+        status: 'SUSPENDED',
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    await this.db.source.updateMany({
+      where: { id: { in: suspended.map((s) => s.id) } },
+      data: { status: 'ACTIVE' },
+    });
+    return suspended.map((s) => s.id);
+  }
+
+  async revokeSource(sourceId: string): Promise<boolean> {
+    const source = await this.db.source.findUnique({
+      where: { id: sourceId },
+      select: { supplierId: true },
+    });
+    if (!source) return false;
+    // Same exclusive lock as a suspension: in-flight ingestion batches of this
+    // supplier finish first and later ones see the source as REVOKED.
+    await this.db.$queryRaw(
+      Prisma.sql`SELECT "id" FROM "suppliers" WHERE "id" = ${source.supplierId}::uuid FOR UPDATE`,
+    );
+    await this.db.sourceCredential.deleteMany({ where: { sourceId } });
+    await this.db.source.update({
+      where: { id: sourceId },
+      data: { status: 'REVOKED' },
+    });
+    await this.db.publication.updateMany({
+      where: {
+        sourceId,
+        status: { in: ['ACTIVE', 'MISSING_AT_SOURCE'] },
+      },
+      data: { status: 'NOT_CURRENT' },
+    });
+    return true;
   }
 
   async listPublicationsAfter(
@@ -352,10 +420,15 @@ export class PrismaCatalogStore
    * closes and PostgreSQL releases the lock, so there is no stale lock.
    */
   withSourceLock<T>(sourceId: string, fn: () => Promise<T>): Promise<T> {
+    return this.withLock(`catalog.source:${sourceId}`, fn);
+  }
+
+  /** Same mechanism for any named lock (for example one per supplier). */
+  withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
     return this.client.$transaction(
       async (tx) => {
         await tx.$executeRaw(
-          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`catalog.source:${sourceId}`}, 0))`,
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`,
         );
         return fn();
       },

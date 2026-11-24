@@ -1,5 +1,6 @@
 import { apiRequest, type RequestOptions } from './client';
 import type {
+  AccountType,
   Capabilities,
   Clinic,
   ClinicRole,
@@ -8,6 +9,7 @@ import type {
   HistoryPage,
   Member,
   MyClinic,
+  MySupplier,
   NormalizationCorrectionInput,
   PendingSearch,
   Profile,
@@ -18,6 +20,10 @@ import type {
   SearchResponse,
   SessionSummary,
   SpecialtyOption,
+  SupplierInvitationLookup,
+  SupplierRequest,
+  SupplierRequestInput,
+  SupplierRole,
   VariantOption,
 } from './types';
 
@@ -36,6 +42,8 @@ export const api = {
   register: (input: {
     name: string;
     email: string;
+    accountType: AccountType;
+    /** Only for PROFESSIONAL accounts; a SUPPLIER must not send one. */
     specialty?: string;
     password: string;
   }) => post<{ message: string }>('/auth/register', input),
@@ -76,7 +84,7 @@ export const api = {
   me: (opts?: Opts) => apiRequest<{ user: Profile }>('/me', opts),
   updateProfile: (
     userId: string,
-    input: { name?: string; specialty?: string },
+    input: { name?: string; specialty?: string; accountType?: AccountType },
   ) =>
     apiRequest<{ user: Profile }>(`/users/${userId}/profile`, {
       method: 'PUT',
@@ -139,6 +147,30 @@ export const api = {
     }),
   rejectInvitation: (token: string) =>
     post<void>('/invitations/reject', { token }),
+
+  // Supplier request, panel and invitations (HU-038..HU-041)
+  submitSupplierRequest: (input: SupplierRequestInput) =>
+    post<{ request: SupplierRequest }>('/supplier-requests', input),
+  mySupplierRequest: (opts?: Opts) =>
+    apiRequest<{ request: SupplierRequest | null }>(
+      '/supplier-requests/mine',
+      opts,
+    ),
+  cancelSupplierRequest: (requestId: string) =>
+    post<{ request: SupplierRequest }>(
+      `/supplier-requests/${requestId}/cancel`,
+    ),
+  mySupplier: (opts?: Opts) =>
+    apiRequest<{ supplier: MySupplier | null }>('/me/supplier', opts),
+  lookupSupplierInvitation: (token: string) =>
+    post<SupplierInvitationLookup>('/supplier-invitations/lookup', { token }),
+  acceptSupplierInvitation: (token: string) =>
+    post<{ supplierId: string; role: SupplierRole }>(
+      '/supplier-invitations/accept',
+      { token },
+    ),
+  rejectSupplierInvitation: (token: string) =>
+    post<void>('/supplier-invitations/reject', { token }),
 
   // Catalog review (HU-029). Staff only; everyone else gets a 404.
   capabilities: (opts?: Opts) =>
