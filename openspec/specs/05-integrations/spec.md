@@ -200,24 +200,33 @@ El sistema SHALL indexar solo fuentes PUBLIC activas, identificándose de forma 
 - **THEN** se aplica la protección SSRF de HU-032
 
 ### Requirement: HU-034 Precios
-El sistema SHALL cumplir: Guardar fecha de verificación, moneda, impuestos conocidos e historial.
+El sistema SHALL conservar la fecha de la última verificación de cada precio, su moneda, la situación de impuestos y su historial según HU-028, y SHALL marcar como desactualizado todo precio que no se verificó dentro del umbral de frescura de 72 horas.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Verificar sin cambiar
+- **GIVEN** una oferta cuyo precio no cambió
+- **WHEN** una sincronización exitosa vuelve a encontrar la publicación
+- **THEN** se actualiza la fecha de verificación y no se crea una entrada de historial
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «precios»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Precio fresco
+- **GIVEN** una oferta verificada hace menos de 72 horas, de una fuente cuya última sincronización no falló
+- **WHEN** se muestra
+- **THEN** aparece sin marca de desactualizado e indica hace cuánto se verificó
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Precio vencido por tiempo
+- **GIVEN** una oferta verificada hace más de 72 horas
+- **WHEN** se muestra
+- **THEN** se marca como desactualizado con su fecha de última verificación
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Precio vencido por falla
+- **GIVEN** una oferta de una fuente cuya última sincronización falló o fue parcial
+- **WHEN** se muestra
+- **THEN** se marca como desactualizado aunque no hayan pasado 72 horas
+
+#### Scenario: Historial consultable
+- **GIVEN** una oferta con cambios de precio
+- **WHEN** el staff consulta su detalle de revisión
+- **THEN** ve cada valor anterior con su moneda, situación de impuestos y período de vigencia
+- **AND** los profesionales ven solo el precio vigente con su fecha de verificación
 
 ### Requirement: HU-035 Stock
 El sistema SHALL cumplir: Distinguir confirmado, informado, desconocido y desactualizado.
