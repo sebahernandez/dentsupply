@@ -550,6 +550,19 @@ export async function snapshot(world: IsolationWorld): Promise<string> {
     credentials: stripUpdated(
       await prisma.sourceCredential.findMany({ orderBy: { id: 'asc' } }),
     ),
+    // Shopify connection state a route could change (HU-031).
+    shopifyApps: stripUpdated(
+      await prisma.shopifyApp.findMany({ orderBy: { id: 'asc' } }),
+    ),
+    shopifyStates: await prisma.shopifyOAuthState.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    webhookDeliveries: await prisma.webhookDelivery.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    shopifyRefreshes: await prisma.shopifyRefreshRequest.findMany({
+      orderBy: { id: 'asc' },
+    }),
     reviewAudit: await prisma.auditEvent.count({
       where: {
         action: {

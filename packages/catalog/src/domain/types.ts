@@ -9,6 +9,8 @@ export type SourceStatus =
   'PENDING_VERIFICATION' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REVOKED';
 export type SourceKind = 'SHOPIFY' | 'WOOCOMMERCE' | 'PUBLIC' | 'FILE_IMPORT';
 export type SyncRunStatus = 'RUNNING' | 'COMPLETED' | 'FAILED' | 'PARTIAL';
+/** FULL reads the whole source; PRODUCT refreshes one product after a webhook. */
+export type SyncRunScope = 'FULL' | 'PRODUCT';
 export type PublicationStatus =
   'ACTIVE' | 'MISSING_AT_SOURCE' | 'NOT_CURRENT' | 'INVALID';
 export type BaseUnit = 'G' | 'ML' | 'MM' | 'UNIT';

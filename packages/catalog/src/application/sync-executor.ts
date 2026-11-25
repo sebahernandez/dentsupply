@@ -12,7 +12,7 @@ import {
   readSyncPolicy,
   type SkipReason,
 } from '../domain/sync-policy.js';
-import type { SourceInfo } from '../domain/types.js';
+import type { SourceInfo, SyncRunScope } from '../domain/types.js';
 import type { StaffNotificationReason } from '../subscriptions/staff-mail.js';
 import type { PrismaCatalogStore } from '../infrastructure/prisma-catalog-store.js';
 import type { ConnectorRegistry } from './connectors.js';
@@ -44,6 +44,8 @@ export interface ExecuteRequest {
   maxAttempts?: number;
   /** A feed decided by the caller (FILE_IMPORT); otherwise the connector's. */
   feed?: PublicationFeed;
+  /** PRODUCT for a webhook refresh of some items (HU-031); default FULL. */
+  scope?: SyncRunScope;
 }
 
 export type ExecutionOutcome =
@@ -120,7 +122,7 @@ export class SyncExecutor {
     const outcome = await this.deps.ingestion.execute(
       request.sourceId,
       (source) => this.decide(source, attempt, request.feed, connector),
-      { attempt },
+      { attempt, ...(request.scope ? { scope: request.scope } : {}) },
     );
     if (outcome.status === 'SKIPPED') return outcome;
     if (outcome.status !== 'FAILED') {

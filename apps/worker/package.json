@@ -17,6 +17,7 @@
     "@dentsupply/catalog": "workspace:*",
     "@dentsupply/db": "workspace:*",
     "@dentsupply/egress": "workspace:*",
+    "@dentsupply/integrations": "workspace:*",
     "@dentsupply/logger": "workspace:*",
     "bullmq": "6.7.8",
     "ioredis": "6.1.0",

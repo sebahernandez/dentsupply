@@ -25,6 +25,8 @@
   "dependencies": {
     "@dentsupply/catalog": "workspace:*",
     "@dentsupply/db": "workspace:*",
+    "@dentsupply/egress": "workspace:*",
+    "@dentsupply/integrations": "workspace:*",
     "@dentsupply/logger": "workspace:*",
     "@nestjs/common": "12.6.0",
     "@nestjs/core": "12.6.0",

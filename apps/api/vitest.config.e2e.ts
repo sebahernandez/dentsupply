@@ -26,6 +26,9 @@ export default defineConfig({
       // Search (HU-001): test-only secrets, required by the app in every env.
       VISITOR_COOKIE_SECRET: 'e2e-visitor-cookie-secret-test-only-00',
       IP_HASH_SECRET: 'e2e-ip-hash-secret-test-only-0000000',
+      // Credentials at rest (HU-031): test-only AES-256 key (32 bytes, base64).
+      CREDENTIALS_ENCRYPTION_KEY:
+        'ZGVudHN1cHBseS1lMmUtdGVzdC1vbmx5LWtleS0wMTI=',
     },
   },
 });

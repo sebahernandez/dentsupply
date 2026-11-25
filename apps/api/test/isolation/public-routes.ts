@@ -30,6 +30,8 @@ export const PUBLIC_ROUTES: Record<string, string> = {
     'credential-bound: reveals only validity, supplier name and role of the link holder',
   'POST /search':
     'public: reads the shared catalog; anonymous callers are limited by quota, signed-in callers only write their own history',
+  'POST /webhooks/shopify':
+    'credential-bound: nothing is processed unless the HMAC-SHA256 of the raw body verifies with the client secret of the supplier that owns the shop (401 otherwise); it can only enqueue a refresh read from the API or end that shop connection',
   'GET /search/quota':
     'public: reports the remaining anonymous quota of the caller own browser',
 };

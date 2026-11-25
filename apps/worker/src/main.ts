@@ -18,6 +18,13 @@ import {
   defaultMapperRegistry,
 } from '@dentsupply/catalog';
 import {
+  CredentialCipher,
+  ShopifyConnector,
+  ShopifyCredentialService,
+  ShopifyRefreshOutbox,
+  ShopifyRefreshService,
+} from '@dentsupply/integrations';
+import {
   HttpRobotsPolicy,
   buildBotUserAgent,
   createEgressClient,
@@ -41,6 +48,15 @@ import {
   handleCatalogScheduleJob,
 } from './catalog-maintenance-jobs.js';
 import { handleHealthJob } from './health-job.js';
+import {
+  CATALOG_DRAIN_EVERY_MS,
+  CATALOG_DRAIN_JOB,
+  CATALOG_DRAIN_SCHEDULER_ID,
+  SHOPIFY_REFRESH_JOB,
+  drainShopifyRefreshes,
+  handleDrainOutboxesJob,
+  handleShopifyRefreshJob,
+} from './shopify-refresh-job.js';
 import { syncBackoffStrategy } from './sync-queue.js';
 import { SmtpMailer, loadSmtpConfig } from './smtp-mailer.js';
 import {
@@ -108,9 +124,21 @@ const sourceRegistry = new SourceRegistryService({
   store: catalogStore,
   logger,
 });
-// The Shopify (7c), WooCommerce (7d) and public-site (7e) connectors register
-// here; until then a scheduled or requested sync is acknowledged as skipped.
-const connectors = new ConnectorRegistry();
+// The Shopify connector (7c) registers here; WooCommerce (7d) and public
+// sites (7e) will too. A kind without a connector is acknowledged as skipped.
+// Credentials are decrypted only here, with CREDENTIALS_ENCRYPTION_KEY (a
+// missing or malformed key stops the worker at startup).
+const credentials = new ShopifyCredentialService({
+  prisma,
+  store: catalogStore,
+  cipher: CredentialCipher.fromEnv(process.env),
+  egress,
+});
+const shopifyConnector = new ShopifyConnector({ credentials, egress });
+const connectors = new ConnectorRegistry().register(
+  'SHOPIFY',
+  shopifyConnector,
+);
 const syncExecutor = new SyncExecutor({
   prisma,
   store: catalogStore,
@@ -128,6 +156,13 @@ const syncExecutor = new SyncExecutor({
   audit: catalogAudit,
   logger,
 });
+const shopifyRefresh = new ShopifyRefreshService({
+  prisma,
+  store: catalogStore,
+  executor: syncExecutor,
+  connector: shopifyConnector,
+});
+const shopifyRefreshOutbox = new ShopifyRefreshOutbox(prisma);
 const remapService = new RemapService({
   store: catalogStore,
   mappers: defaultMapperRegistry(),
@@ -161,6 +196,27 @@ const catalogWorker = new Worker(
         runMatch: (sourceId) => catalogMatching.matchSource(sourceId),
       });
     }
+    if (job.name === SHOPIFY_REFRESH_JOB) {
+      return handleShopifyRefreshJob(
+        job.data,
+        {
+          refresh: (requestId, attempt) =>
+            shopifyRefresh.refresh(requestId, attempt),
+          runMatch: (sourceId) => catalogMatching.matchSource(sourceId),
+        },
+        {
+          attempt: job.attemptsMade + 1,
+          maxAttempts: job.opts.attempts ?? MAX_SYNC_ATTEMPTS,
+        },
+      );
+    }
+    if (job.name === CATALOG_DRAIN_JOB) {
+      return handleDrainOutboxesJob({
+        drainSyncRequests: () => drainSyncRequests(syncOutbox, catalogQueue),
+        drainRefreshes: () =>
+          drainShopifyRefreshes(shopifyRefreshOutbox, catalogQueue),
+      });
+    }
     if (job.name === CATALOG_SCHEDULE_JOB) {
       return handleCatalogScheduleJob({
         tick: () => syncScheduler.tick(),
@@ -189,6 +245,13 @@ const catalogWorker = new Worker(
     concurrency: 1,
     settings: { backoffStrategy: syncBackoffStrategy },
   },
+);
+// New connections and webhook refreshes are recorded in the database by the
+// API; this hands them to the queue within seconds.
+await catalogQueue.upsertJobScheduler(
+  CATALOG_DRAIN_SCHEDULER_ID,
+  { every: CATALOG_DRAIN_EVERY_MS },
+  { name: CATALOG_DRAIN_JOB },
 );
 await catalogQueue.upsertJobScheduler(
   CATALOG_SCHEDULE_SCHEDULER_ID,

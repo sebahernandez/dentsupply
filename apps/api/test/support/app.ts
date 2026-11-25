@@ -13,6 +13,8 @@ import {
   type SearchConfig,
 } from '../../src/search/search.config.js';
 import { PRISMA } from '../../src/database.module.js';
+import { SHOPIFY_EGRESS } from '../../src/integrations/integrations.config.js';
+import type { EgressClient } from '@dentsupply/egress';
 import { CLOCK } from '../../src/clinics/application/ports/clock.port.js';
 import { FakeClock } from './clock.js';
 import { MAILER } from '../../src/identity/application/ports/mailer.port.js';
@@ -46,6 +48,8 @@ export interface TestAppExtras {
   search?: Partial<SearchConfig>;
   /** Captures what the request logger writes (at info level). */
   logStream?: Writable;
+  /** Egress client of the Shopify integration (points at a local mock). */
+  shopifyEgress?: EgressClient;
 }
 
 export async function createTestApp(
@@ -67,6 +71,11 @@ export async function createTestApp(
       ...loadSearchConfig(process.env, config.secureCookies),
       ...extras.search,
     });
+  }
+  if (extras.shopifyEgress) {
+    builder = builder
+      .overrideProvider(SHOPIFY_EGRESS)
+      .useValue(extras.shopifyEgress);
   }
   if (extras.logStream) {
     builder = builder

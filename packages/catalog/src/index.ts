@@ -42,6 +42,7 @@ export * from './infrastructure/matching-service.js';
 export * from './infrastructure/platform-roles.js';
 export * from './infrastructure/remap-service.js';
 export * from './infrastructure/mappers.js';
+export * from './infrastructure/shopify-mapper.js';
 export * from './infrastructure/review-service.js';
 export * from './subscriptions/subscription-policy.js';
 export * from './subscriptions/subscription-mail.js';

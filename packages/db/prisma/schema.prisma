@@ -280,6 +280,15 @@ enum SyncRunStatus {
   PARTIAL
 }
 
+/// What a sync run covers. A FULL run reads the whole source and is the only
+/// kind that counts for freshness (HU-034) and for scheduling; a PRODUCT run
+/// refreshes one product after a webhook (HU-031) and never marks anything
+/// missing.
+enum SyncRunScope {
+  FULL
+  PRODUCT
+}
+
 enum PublicationStatus {
   ACTIVE
   MISSING_AT_SOURCE
@@ -362,6 +371,8 @@ model Supplier {
   invitations             SupplierInvitation[]
   subscriptionPeriods     SubscriptionPeriod[]
   requests                SupplierRequest[]
+  shopifyApp              ShopifyApp?
+  shopifyOAuthStates      ShopifyOAuthState[]
 
   @@map("suppliers")
 }
@@ -397,6 +408,9 @@ model Source {
   syncRequests       SyncRequest[]
   permissionEvidence SourcePermissionEvidence[]
   staffNotifications StaffNotification[]
+  webhookDeliveries  WebhookDelivery[]
+  webhookMarkers     WebhookResourceMarker[]
+  shopifyRefreshes   ShopifyRefreshRequest[]
 
   @@index([supplierId])
   @@index([domain])
@@ -465,6 +479,7 @@ model SyncRun {
   errorCodes  Json          @default("{}")
   /// TRANSIENT, PERMANENT or UNKNOWN for FAILED runs.
   failureKind String?
+  scope       SyncRunScope  @default(FULL)
 
   versionsWritten  PublicationVersion[]
   seenPublications Publication[]        @relation("PublicationLastSeenRun")
@@ -1097,4 +1112,88 @@ model SyncRequest {
 
   @@index([enqueuedAt, createdAt])
   @@map("sync_requests")
+}
+
+/// The Shopify custom app of a supplier (pilot distribution: one app per
+/// supplier, HU-031). A PLATFORM_ADMIN registers it. The client secret is
+/// stored AES-256-GCM encrypted and never returned; the OAuth callback and the
+/// webhooks of the supplier's shops are verified with it.
+model ShopifyApp {
+  id                     String   @id @default(uuid()) @db.Uuid
+  supplierId             String   @unique @db.Uuid
+  supplier               Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  clientId               String
+  /// Opaque encrypted client secret (AAD: app id, supplier id, purpose).
+  clientSecretCiphertext String
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@map("shopify_apps")
+}
+
+/// Single-use `state` of a Shopify OAuth authorization (HU-031). Only the
+/// SHA-256 hash of the value is stored. It is bound to the supplier, and to
+/// the user and session that started the flow through a hash of both, so the
+/// table never holds a user next to a supplier (no per-user trail).
+model ShopifyOAuthState {
+  id          String    @id @default(uuid()) @db.Uuid
+  stateHash   String    @unique
+  supplierId  String    @db.Uuid
+  supplier    Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  /// SHA-256 of "user id | session id" of the person who started the flow.
+  bindingHash String
+  shop        String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@map("shopify_oauth_states")
+}
+
+/// Deliveries already received (HU-031): the delivery id is what makes a
+/// replayed webhook a no-op. Rows are kept for a limited time (expiresAt).
+model WebhookDelivery {
+  id         String   @id @default(uuid()) @db.Uuid
+  sourceId   String   @db.Uuid
+  source     Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  deliveryId String
+  topic      String
+  receivedAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@unique([sourceId, deliveryId])
+  @@index([expiresAt])
+  @@map("webhook_deliveries")
+}
+
+/// Trigger time of the newest webhook accepted for a resource (a product or an
+/// inventory item): an older one that arrives later is discarded (HU-031).
+model WebhookResourceMarker {
+  sourceId        String   @db.Uuid
+  source          Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  resourceKey     String
+  lastTriggeredAt DateTime
+
+  @@id([sourceId, resourceKey])
+  @@map("webhook_resource_markers")
+}
+
+/// Outbox of single-product refreshes asked by a webhook (HU-031): the worker
+/// drains it and reads the product from the API. A request still waiting for
+/// the same resource is not duplicated (partial unique index, see migration).
+model ShopifyRefreshRequest {
+  id          String    @id @default(uuid()) @db.Uuid
+  sourceId    String    @db.Uuid
+  source      Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// PRODUCT or INVENTORY_ITEM.
+  kind        String
+  /// Shopify GID of the product or the inventory item.
+  resourceId  String
+  triggeredAt DateTime
+  createdAt   DateTime  @default(now())
+  enqueuedAt  DateTime?
+
+  @@index([enqueuedAt, createdAt])
+  @@map("shopify_refresh_requests")
 }

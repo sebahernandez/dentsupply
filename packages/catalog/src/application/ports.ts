@@ -14,6 +14,7 @@ import type {
   SourceInfo,
   SourceKind,
   SourceStatus,
+  SyncRunScope,
   SyncRunStatus,
 } from '../domain/types.js';
 
@@ -188,6 +189,7 @@ export interface CatalogRepository {
     sourceId: string,
     startedAt: Date,
     attempt?: number,
+    scope?: SyncRunScope,
   ): Promise<{ id: string }>;
   finishRun(runId: string, finish: RunFinish): Promise<void>;
 

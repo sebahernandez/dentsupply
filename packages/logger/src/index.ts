@@ -11,6 +11,9 @@ export const REDACT_PATHS: readonly string[] = [
   'req.headers.authorization',
   'req.headers.cookie',
   'req.headers["set-cookie"]',
+  // Shopify webhook signature and access token headers (HU-031).
+  'req.headers["x-shopify-hmac-sha256"]',
+  'req.headers["x-shopify-access-token"]',
   'res.headers["set-cookie"]',
   'password',
   'token',

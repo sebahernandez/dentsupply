@@ -454,7 +454,12 @@ export class SearchEngine {
   ): Promise<Map<string, LatestRun>> {
     if (sourceIds.length === 0) return new Map();
     const runs = await this.prisma.syncRun.findMany({
-      where: { sourceId: { in: sourceIds }, status: { not: 'RUNNING' } },
+      // A webhook refresh of one product says nothing about the whole source.
+      where: {
+        sourceId: { in: sourceIds },
+        status: { not: 'RUNNING' },
+        scope: 'FULL',
+      },
       orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
       distinct: ['sourceId'],
       select: { sourceId: true, status: true, startedAt: true },

@@ -108,6 +108,12 @@ import {
   ],
   // The lifecycle service is exported so tests (and, later, the connectors
   // of 7c/7d) can run the same sweep the worker runs.
-  exports: [SubscriptionLifecycleService],
+  exports: [
+    SubscriptionLifecycleService,
+    // The Shopify connect route (IntegrationsModule) is authorized the same way.
+    SupplierAccessService,
+    SupplierAccessGuard,
+    CLOCK,
+  ],
 })
 export class SuppliersModule {}

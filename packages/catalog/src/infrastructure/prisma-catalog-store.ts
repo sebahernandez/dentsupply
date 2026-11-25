@@ -9,6 +9,7 @@ import type {
   SourceInfo,
   SourceKind,
   SourceStatus,
+  SyncRunScope,
 } from '../domain/types.js';
 import type {
   CatalogRepository,
@@ -147,6 +148,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
     sourceId: string,
     startedAt: Date,
     attempt = 1,
+    scope: SyncRunScope = 'FULL',
   ): Promise<{ id: string }> {
     // Callers hold the per-source lock, so any RUNNING run is a dead one.
     await this.db.syncRun.updateMany({
@@ -154,7 +156,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
       data: { status: 'FAILED', finishedAt: startedAt, errorCode: 'ABANDONED' },
     });
     const run = await this.db.syncRun.create({
-      data: { sourceId, startedAt, attempt },
+      data: { sourceId, startedAt, attempt, scope },
       select: { id: true },
     });
     return run;

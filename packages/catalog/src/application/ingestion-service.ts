@@ -16,6 +16,7 @@ import type {
   SourceInfo,
   SourceStatus,
   SupplierStatus,
+  SyncRunScope,
   SyncRunStatus,
 } from '../domain/types.js';
 import { validateItem } from '../domain/validation.js';
@@ -71,6 +72,12 @@ export type SyncResolution =
 export interface ExecuteOptions {
   /** 1-based attempt of the job that asked for the run. */
   attempt?: number;
+  /**
+   * FULL (default) reads the whole source. PRODUCT refreshes some items after
+   * a webhook: it never declares anything missing, and it ends COMPLETED
+   * (not PARTIAL) so it does not weigh on the freshness of the source.
+   */
+  scope?: SyncRunScope;
 }
 
 /** Code of an item that could not be stored; the run continues. */
@@ -165,6 +172,7 @@ export class IngestionService {
     options: ExecuteOptions = {},
   ): Promise<SyncRunSummary | SyncSkipped> {
     const attempt = options.attempt ?? 1;
+    const scope = options.scope ?? 'FULL';
     const known = await this.store.getSource(sourceId);
     if (!known) throw new SourceNotFoundError(sourceId);
 
@@ -194,7 +202,12 @@ export class IngestionService {
         return { status: 'SKIPPED', sourceId, reason: resolution.reason };
       }
       const startedAt = this.clock.now();
-      const run = await this.store.startRun(sourceId, startedAt, attempt);
+      const run = await this.store.startRun(
+        sourceId,
+        startedAt,
+        attempt,
+        scope,
+      );
       await this.safeAudit({
         action: 'catalog.sync_run.started',
         result: 'success',
@@ -249,7 +262,12 @@ export class IngestionService {
         // A page that could not be read completely: what was seen is saved but
         // nothing may be declared missing (PARTIAL).
         complete = stream.complete && report.unreadablePages === 0;
-        if (complete) {
+        if (scope === 'PRODUCT') {
+          // A partial read by design: what was seen is saved, nothing is
+          // declared missing here (the caller handles the removed variants).
+          complete = false;
+          status = report.unreadablePages === 0 ? 'COMPLETED' : 'PARTIAL';
+        } else if (complete) {
           // An item that could not be processed may still exist at the source:
           // while any item failed, nothing is declared missing (the next clean
           // run does it).
@@ -317,6 +335,7 @@ export class IngestionService {
         metadata: {
           sourceId,
           status,
+          scope,
           complete,
           errorCode,
           attempt,

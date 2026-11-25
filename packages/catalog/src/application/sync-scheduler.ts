@@ -42,7 +42,9 @@ export class SyncScheduler {
     const [runs, requests] = await Promise.all([
       this.deps.prisma.syncRun.groupBy({
         by: ['sourceId'],
-        where: { sourceId: { in: ids } },
+        // Only full runs count: a webhook refresh must not defer the daily
+        // reconciliation.
+        where: { sourceId: { in: ids }, scope: 'FULL' },
         _max: { startedAt: true },
       }),
       this.deps.prisma.syncRequest.groupBy({

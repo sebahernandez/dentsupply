@@ -488,7 +488,7 @@ export class ReviewService {
   /** Latest FINISHED sync run of a source (a RUNNING one proves nothing). */
   private async latestRun(sourceId: string): Promise<LatestRun | undefined> {
     const run = await this.prisma.syncRun.findFirst({
-      where: { sourceId, status: { not: 'RUNNING' } },
+      where: { sourceId, status: { not: 'RUNNING' }, scope: 'FULL' },
       orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
       select: { status: true, startedAt: true },
     });

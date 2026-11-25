@@ -57,6 +57,9 @@ export default defineConfig({
         // Search (HU-001): test-only secrets, required by the API in every env.
         VISITOR_COOKIE_SECRET: 'playwright-visitor-cookie-secret-0000000',
         IP_HASH_SECRET: 'playwright-ip-hash-secret-test-only-0000',
+        // Test-only AES-256 key for stored credentials (HU-031).
+        CREDENTIALS_ENCRYPTION_KEY:
+          'ZGVudHN1cHBseS1lMmUtdGVzdC1vbmx5LWtleS0wMTI=',
         // Google is intentionally not configured in this suite.
         GOOGLE_CLIENT_ID: '',
         GOOGLE_CLIENT_SECRET: '',

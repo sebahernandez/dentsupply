@@ -353,6 +353,29 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     path: (ids) => `/platform/sources/${ids.resumeSourceId}/resume`,
     body: () => ({ reason: 'Terminó el mantenimiento' }),
   },
+  // --- Shopify (HU-031) ---
+  {
+    // Acts only through a single-use state bound to the caller's own user
+    // and session: someone else's callback stores nothing (it never touches A).
+    route: 'GET /integrations/shopify/callback',
+    kind: 'self-only',
+    path: () =>
+      '/integrations/shopify/callback?state=inventado&shop=tienda-intrusa.myshopify.com&code=x&hmac=y',
+  },
+  {
+    route: 'GET /platform/suppliers/:supplierId/shopify-app',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/suppliers/${ids.supplierId}/shopify-app`,
+  },
+  {
+    route: 'PUT /platform/suppliers/:supplierId/shopify-app',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/suppliers/${ids.supplierId}/shopify-app`,
+    body: () => ({
+      clientId: 'client-id-de-prueba',
+      clientSecret: 'client-secret-de-prueba-123456',
+    }),
+  },
   // --- supplier panel (tenant: Supplier Alfa, HU-040/HU-041) ---
   {
     route: 'GET /suppliers/:supplierId/subscription',
@@ -380,6 +403,14 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     kind: 'supplier-tenant',
     path: (ids) =>
       `/suppliers/${ids.supplierId}/sources/${ids.sourceId}/disconnect`,
+  },
+  {
+    // OWNER/MANAGER with a subscription in force (HU-031); it starts a flow
+    // for the caller's own supplier only.
+    route: 'POST /suppliers/:supplierId/integrations/shopify/connect',
+    kind: 'supplier-tenant',
+    path: (ids) => `/suppliers/${ids.supplierId}/integrations/shopify/connect`,
+    body: () => ({ shop: 'tienda-intrusa.myshopify.com' }),
   },
   {
     route: 'GET /suppliers/:supplierId/members',

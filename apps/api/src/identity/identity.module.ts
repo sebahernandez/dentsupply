@@ -36,7 +36,12 @@ import { IdentityCoreModule } from './identity-core.module.js';
         prisma: PrismaClient,
         notifier: IdentityNotifier,
         audit: AuditPort,
-      ) => ({ auth: createAuth({ config, prisma, notifier, audit }) }),
+      ) => ({
+        auth: createAuth({ config, prisma, notifier, audit }),
+        // Webhook signatures are computed over the exact bytes received: keep
+        // them on `req.rawBody` (HU-031).
+        bodyParser: { rawBody: true },
+      }),
     }),
   ],
   controllers: [AuthController, ProfileController, SessionsController],

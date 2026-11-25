@@ -6,6 +6,7 @@ import { pinoHttpOptions } from './logging.js';
 import { CatalogReviewModule } from './catalog-review/catalog-review.module.js';
 import { ClinicsModule } from './clinics/clinics.module.js';
 import { IdentityModule } from './identity/identity.module.js';
+import { IntegrationsModule } from './integrations/integrations.module.js';
 import { SearchModule } from './search/search.module.js';
 import { SourcesModule } from './sources/sources.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
@@ -20,6 +21,7 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
     SearchModule,
     SuppliersModule,
     SourcesModule,
+    IntegrationsModule,
   ],
   controllers: [HealthController],
 })
