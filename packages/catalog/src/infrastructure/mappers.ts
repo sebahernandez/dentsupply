@@ -1,13 +1,15 @@
 import { MapperRegistry } from '../domain/mapper.js';
 import { fileImportMapper } from './file-feed.js';
 import { shopifyMapper } from './shopify-mapper.js';
+import { woocommerceMapper } from './woocommerce-mapper.js';
 
 /**
- * The mappers the platform ships. The WooCommerce (7d) and public-site (7e)
- * mappers register here when their connectors arrive.
+ * The mappers the platform ships. The public-site mapper (7e) registers here
+ * when its connector arrives.
  */
 export function defaultMapperRegistry(): MapperRegistry {
   return new MapperRegistry()
     .register(fileImportMapper)
-    .register(shopifyMapper);
+    .register(shopifyMapper)
+    .register(woocommerceMapper);
 }

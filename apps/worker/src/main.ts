@@ -11,6 +11,7 @@ import {
   SourceRegistryService,
   StaffNotificationService,
   SubscriptionLifecycleService,
+  SupplierNotificationService,
   SupplierSuspensionService,
   SyncExecutor,
   SyncRequestOutbox,
@@ -23,6 +24,8 @@ import {
   ShopifyCredentialService,
   ShopifyRefreshOutbox,
   ShopifyRefreshService,
+  WooCommerceConnector,
+  WooCommerceCredentialService,
 } from '@dentsupply/integrations';
 import {
   HttpRobotsPolicy,
@@ -124,7 +127,7 @@ const sourceRegistry = new SourceRegistryService({
   store: catalogStore,
   logger,
 });
-// The Shopify connector (7c) registers here; WooCommerce (7d) and public
+// The Shopify (7c) and WooCommerce (7d) connectors register here; public
 // sites (7e) will too. A kind without a connector is acknowledged as skipped.
 // Credentials are decrypted only here, with CREDENTIALS_ENCRYPTION_KEY (a
 // missing or malformed key stops the worker at startup).
@@ -135,10 +138,17 @@ const credentials = new ShopifyCredentialService({
   egress,
 });
 const shopifyConnector = new ShopifyConnector({ credentials, egress });
-const connectors = new ConnectorRegistry().register(
-  'SHOPIFY',
-  shopifyConnector,
-);
+const woocommerceConnector = new WooCommerceConnector({
+  prisma,
+  credentials: new WooCommerceCredentialService({
+    prisma,
+    cipher: CredentialCipher.fromEnv(process.env),
+  }),
+  egress,
+});
+const connectors = new ConnectorRegistry()
+  .register('SHOPIFY', shopifyConnector)
+  .register('WOOCOMMERCE', woocommerceConnector);
 const syncExecutor = new SyncExecutor({
   prisma,
   store: catalogStore,
@@ -149,6 +159,12 @@ const syncExecutor = new SyncExecutor({
     store: catalogStore,
     mailer,
     audit: catalogAudit,
+    logger,
+  }),
+  // The OWNERs hear about a store that revoked the integration (HU-032).
+  supplierNotifier: new SupplierNotificationService({
+    prisma,
+    mailer,
     logger,
   }),
   connectors,

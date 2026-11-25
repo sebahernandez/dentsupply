@@ -202,6 +202,34 @@ describe('HU-031 Shopify: sincronización', () => {
     });
   });
 
+  it('Sincronización completa: un precio «12990.00» de la API de Shopify en CLP se guarda como 12990', async () => {
+    const products = sampleProducts();
+    products[0]!.variants[0]!.price = '12990.00';
+    products[0]!.variants[1]!.price = '13990.000';
+    const c = await connected(products);
+    await rig.run(c.sourceId);
+    const rows = await t.prisma.publication.findMany({
+      where: { sourceId: c.sourceId },
+      include: { offer: true },
+      orderBy: { externalId: 'asc' },
+    });
+    // Los ceros decimales de un decimal de máquina no vuelven ambiguo el
+    // precio: queda 12990 y no «Precio por consultar».
+    expect(rows.map((r) => r.offer?.price?.toString())).toEqual([
+      '12990',
+      '13990',
+      '4990',
+    ]);
+    expect(rows.some((r) => r.needsReview.includes('AMBIGUOUS_PRICE'))).toBe(
+      false,
+    );
+    // El original se conserva tal como llegó.
+    const version = await t.prisma.publicationVersion.findFirstOrThrow({
+      where: { publicationId: rows[0]!.id },
+    });
+    expect(version.raw).toMatchObject({ variant: { price: '12990.00' } });
+  });
+
   it('Sincronización completa: un precio con decimales en CLP es ambiguo y va a revisión', async () => {
     const products = sampleProducts();
     products[1]!.variants[0]!.price = '4990.50';

@@ -36,3 +36,18 @@ export const shopifyAppSchema = z.object({
     .max(500, 'El client secret es demasiado largo'),
 });
 export type ShopifyAppBody = z.infer<typeof shopifyAppSchema>;
+
+export const connectWooCommerceSchema = z.object({
+  storeUrl: z
+    .string({
+      error: (issue) =>
+        issue.input === undefined ? REQUIRED : 'Debe ser texto',
+    })
+    .trim()
+    .min(
+      1,
+      'Ingresa la dirección https de tu tienda (por ejemplo, https://mitienda.cl)',
+    )
+    .max(255, 'La dirección es demasiado larga'),
+});
+export type ConnectWooCommerceBody = z.infer<typeof connectWooCommerceSchema>;

@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
   FileImportFeed,
+  INCREMENTAL_SYNC_REASON,
   MAX_SYNC_ATTEMPTS,
   type ExecuteRequest,
   type ExecutionOutcome,
@@ -126,10 +127,17 @@ export async function handleCatalogSyncJob(
           ...job,
         };
       })()
-    : {
-        sourceId: catalogReconciliationPayloadSchema.parse(data).sourceId,
-        ...job,
-      };
+    : (() => {
+        const payload = catalogReconciliationPayloadSchema.parse(data);
+        return {
+          sourceId: payload.sourceId,
+          // The hourly read of a store without webhooks (HU-032).
+          ...(payload.reason === INCREMENTAL_SYNC_REASON
+            ? { scope: 'INCREMENTAL' as const }
+            : {}),
+          ...job,
+        };
+      })();
 
   const outcome = await deps.execute(request);
   switch (outcome.status) {

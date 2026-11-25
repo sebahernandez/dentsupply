@@ -9,8 +9,12 @@ export type SourceStatus =
   'PENDING_VERIFICATION' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REVOKED';
 export type SourceKind = 'SHOPIFY' | 'WOOCOMMERCE' | 'PUBLIC' | 'FILE_IMPORT';
 export type SyncRunStatus = 'RUNNING' | 'COMPLETED' | 'FAILED' | 'PARTIAL';
-/** FULL reads the whole source; PRODUCT refreshes one product after a webhook. */
-export type SyncRunScope = 'FULL' | 'PRODUCT';
+/**
+ * FULL reads the whole source; PRODUCT refreshes one product after a webhook;
+ * INCREMENTAL reads only what changed since the last successful run (a store
+ * without webhooks). Only FULL runs may declare publications missing.
+ */
+export type SyncRunScope = 'FULL' | 'PRODUCT' | 'INCREMENTAL';
 export type PublicationStatus =
   'ACTIVE' | 'MISSING_AT_SOURCE' | 'NOT_CURRENT' | 'INVALID';
 export type BaseUnit = 'G' | 'ML' | 'MM' | 'UNIT';

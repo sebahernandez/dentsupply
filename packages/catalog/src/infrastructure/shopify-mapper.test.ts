@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offerFromItem } from '../domain/offer.js';
+import { offerFromItem, priceFormatOfKind } from '../domain/offer.js';
 import { MapperRegistry, mapRecord } from '../domain/mapper.js';
 import type { JsonValue } from '../domain/types.js';
 import { defaultMapperRegistry } from './mappers.js';
@@ -126,6 +126,7 @@ describe('mapShopifyVariant (shopify@1)', () => {
   type PriceCase = [string, string, string | null, string | null, boolean];
   it.each<PriceCase>([
     ['CLP sin decimales', 'CLP', '12990.0', '12990', false],
+    ['CLP con ceros decimales', 'CLP', '12990.00', '12990', false],
     ['CLP entero', 'CLP', '12990', '12990', false],
     ['CLP con decimales reales es ambiguo', 'CLP', '12990.50', null, true],
     ['USD con centavos', 'USD', '19.99', '19.99', false],
@@ -135,7 +136,10 @@ describe('mapShopifyVariant (shopify@1)', () => {
     const item = mapShopifyVariant(
       original({ shop: { currencyCode: currency }, variant: { price } }),
     );
-    const { values, priceAmbiguous } = offerFromItem(item);
+    const { values, priceAmbiguous } = offerFromItem(
+      item,
+      priceFormatOfKind('SHOPIFY'),
+    );
     expect(values.price).toBe(expected);
     expect(priceAmbiguous).toBe(ambiguous);
     expect(values.currency).toBe(currency);

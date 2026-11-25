@@ -1,6 +1,6 @@
 import { minorUnits, parseIsoCurrency } from './currency.js';
 import { D, decimalToString } from './decimal.js';
-import type { FeedItem, StockState, TaxStatus } from './types.js';
+import type { FeedItem, SourceKind, StockState, TaxStatus } from './types.js';
 
 /** Offer values exactly as the source declares them (HU-028). */
 export interface OfferValues {
@@ -43,17 +43,47 @@ const UNKNOWN: PriceAssessment = { price: null, ambiguous: false };
 const AMBIGUOUS: PriceAssessment = { price: null, ambiguous: true };
 
 /**
+ * How the declared price text must be read.
+ *
+ *  - STRICT (default; file imports and any unknown source): the text may be in
+ *    a human format, so more fractional digits than the currency's ISO 4217
+ *    minor units is ambiguous even when they are zeros: "12.000" in CLP may
+ *    mean 12000 in Chilean format and is never read as 12.
+ *  - MACHINE_DECIMAL (connectors that guarantee a machine decimal with a dot,
+ *    never a locale format: Shopify `Money`, WooCommerce REST prices): extra
+ *    fractional digits are accepted only when all are zeros ("12990.00" in CLP
+ *    is 12990, "19.990" in USD is 19.99). In that format "12.000" really is 12.
+ *    A non-zero digit beyond the minor units is still ambiguous, never rounded.
+ */
+export type PriceFormat = 'STRICT' | 'MACHINE_DECIMAL';
+
+/** Source kinds whose connector guarantees machine-decimal prices. */
+const MACHINE_DECIMAL_KINDS: ReadonlySet<SourceKind> = new Set([
+  'SHOPIFY',
+  'WOOCOMMERCE',
+]);
+
+/** The price format a source kind guarantees (STRICT when unknown). */
+export function priceFormatOfKind(kind: SourceKind | null): PriceFormat {
+  return kind !== null && MACHINE_DECIMAL_KINDS.has(kind)
+    ? 'MACHINE_DECIMAL'
+    : 'STRICT';
+}
+
+/**
  * Reads a declared price without ever guessing a format. Accepted: JSON
  * numbers and plain machine decimals ("12990", "19.99"). Anything else
  * (thousands separators, comma, spaces, symbols) is ambiguous. The fractional
- * digits must fit the currency's ISO 4217 minor units, so "12.990" in CLP
- * (0 minor units) is ambiguous, never 12.99 and never reinterpreted. Without
- * a valid currency only whole amounts are accepted. Absent, zero or negative
- * prices are plainly unknown.
+ * digits must fit the currency's ISO 4217 minor units (see `PriceFormat` for
+ * how zero digits are treated), so "12.990" in CLP (0 minor units) is
+ * ambiguous, never 12.99 and never reinterpreted. Without a valid currency
+ * only whole amounts are accepted. Absent, zero or negative prices are
+ * plainly unknown.
  */
 export function assessPrice(
   value: FeedItem['price'],
   currency: string | null,
+  format: PriceFormat = 'STRICT',
 ): PriceAssessment {
   if (value === null || value === undefined) return UNKNOWN;
   let text: string;
@@ -69,10 +99,14 @@ export function assessPrice(
   const price = new D(text);
   if (price.lte(0)) return UNKNOWN;
   const allowed = currency === null ? 0 : minorUnits(currency);
-  if (
-    price.decimalPlaces() > allowed ||
-    price.precision(true) > MAX_PRICE_DIGITS
-  ) {
+  // Fractional digits as written. decimal.js drops trailing zeros, so the
+  // text (not the parsed value) decides in STRICT mode.
+  const written = text.includes('.') ? text.length - text.indexOf('.') - 1 : 0;
+  const tooManyDigits =
+    format === 'MACHINE_DECIMAL'
+      ? price.decimalPlaces() > allowed
+      : written > allowed;
+  if (tooManyDigits || price.precision(true) > MAX_PRICE_DIGITS) {
     return AMBIGUOUS;
   }
   return { price: decimalToString(price), ambiguous: false };
@@ -212,12 +246,18 @@ export function stockFromItem(
 }
 
 /** Derives the offer values of a feed item without completing anything. */
-export function offerValuesFromItem(item: FeedItem): OfferValues {
-  return offerFromItem(item).values;
+export function offerValuesFromItem(
+  item: FeedItem,
+  format: PriceFormat = 'STRICT',
+): OfferValues {
+  return offerFromItem(item, format).values;
 }
 
 /** Offer values plus whether the declared price was ambiguous (HU-028). */
-export function offerFromItem(item: FeedItem): {
+export function offerFromItem(
+  item: FeedItem,
+  format: PriceFormat = 'STRICT',
+): {
   values: OfferValues;
   priceAmbiguous: boolean;
 } {
@@ -230,7 +270,7 @@ export function offerFromItem(item: FeedItem): {
     typeof item.shipping === 'string' && item.shipping.trim() !== ''
       ? item.shipping.trim()
       : null;
-  const assessed = assessPrice(item.price, currency);
+  const assessed = assessPrice(item.price, currency, format);
   return {
     priceAmbiguous: assessed.ambiguous,
     values: {

@@ -1,6 +1,6 @@
 # @dentsupply/integrations
 
-Private store integrations (HU-031, slice 7c). Today: Shopify. WooCommerce (7d) will live beside it.
+Private store integrations (HU-031, slice 7c; HU-032, slice 7d). Today: Shopify and WooCommerce.
 
 ## What is here
 
@@ -29,3 +29,21 @@ Private store integrations (HU-031, slice 7c). Today: Shopify. WooCommerce (7d) 
 3. **Compliance webhooks are configured in the app settings, not through the API:** set the three mandatory URLs (`customers/data_request`, `customers/redact`, `shop/redact`) to `<API_PUBLIC_URL>/webhooks/shopify`.
 4. Copy the client id and client secret. A `PLATFORM_ADMIN` registers them with `PUT /platform/suppliers/:supplierId/shopify-app`.
 5. Install the app on the supplier's store through the platform connect flow (OWNER or MANAGER). To revoke, disconnect in the panel and uninstall the app from the store.
+
+## WooCommerce (HU-032)
+
+- `src/woocommerce/*`:
+  - `store-url.ts`: a store is an https site root (no port, path, userinfo or IP literal), normalized to its origin.
+  - `connection-store.ts`: the single-use connection token. It is the `user_id` of `/wc-auth/v1/authorize`: 256 random bits in hex, stored only as a SHA-256 hash, valid 15 minutes, burned atomically (`UPDATE ... WHERE usedAt IS NULL AND expiresAt > now`), bound to supplier, user, session (hash) and the registered store origin. It is never a real user id.
+  - `install-service.ts`: `start` checks the URL against the SSRF policy (a HEAD of `/wp-json/` through the egress client) BEFORE the merchant is redirected; `receiveCallback` burns the token, requires `key_permissions === "read"`, validates the keys against the REGISTERED origin (`GET /products?per_page=1`, HTTP Basic over https in the `Authorization` header) and only then stores them encrypted, activates the source and queues a full sync; `outcomeForBrowser` serves the `return_url`.
+  - `credentials.ts`: the keys, AES-256-GCM with AAD (row, source, purpose `woocommerce-keys`). Keys stored for an origin other than the source's domain are never sent anywhere (`ORIGIN_MISMATCH`).
+  - `rest-client.ts`: the `wc/v3` client (Basic auth, pagination by `X-WP-TotalPages`, store currency from `settings/general` with a `system_status` fallback). HTTP errors use the shared taxonomy: 401/403 permanent (the source is revoked), 429/5xx transient.
+  - `connector.ts`: the `SyncConnector`. FULL reads every published product (variations of variable products included) and may declare publications missing; INCREMENTAL reads `modified_after` (GMT, `dates_are_gmt=true`) = start of the last COMPLETED run minus a 2 minute overlap and never declares anything missing. The pure mapper `woocommerce@1` lives in `@dentsupply/catalog`.
+- No webhooks in the pilot (creating them through the API needs write access). The worker schedules an incremental read every hour and a full reconciliation every 24 hours.
+
+### Known limits
+
+- Only a site root is accepted (WordPress in a subdirectory is not supported yet).
+- A variation edited alone through the API may not change its parent's `modified` date: the daily reconciliation picks it up.
+- A product moved from published to draft is noticed by the daily reconciliation (an incremental read only lists published products).
+- Prices do not say whether they include tax: the tax status stays unknown.

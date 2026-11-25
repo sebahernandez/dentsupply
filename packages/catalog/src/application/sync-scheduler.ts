@@ -1,7 +1,10 @@
 import type { PrismaClient } from '@dentsupply/db';
 import { isSyncDue, readSyncPolicy } from '../domain/sync-policy.js';
 import type { SourceKind } from '../domain/types.js';
-import type { ReconciliationQueue } from '../subscriptions/sync-request-outbox.js';
+import {
+  INCREMENTAL_SYNC_REASON,
+  type ReconciliationQueue,
+} from '../subscriptions/sync-request-outbox.js';
 import { systemClock, type Clock } from './ports.js';
 
 export interface SyncSchedulerDeps {
@@ -49,10 +52,15 @@ export class SyncScheduler {
       }),
       this.deps.prisma.syncRequest.groupBy({
         by: ['sourceId'],
-        where: { sourceId: { in: ids } },
+        // Incremental requests do not defer the daily reconciliation.
+        where: {
+          sourceId: { in: ids },
+          reason: { not: INCREMENTAL_SYNC_REASON },
+        },
         _max: { createdAt: true },
       }),
     ]);
+    const incremental = await this.lastIncrementalActivity(ids);
     const lastRun = new Map(runs.map((r) => [r.sourceId, r._max.startedAt]));
     const lastRequest = new Map(
       requests.map((r) => [r.sourceId, r._max.createdAt]),
@@ -66,7 +74,20 @@ export class SyncScheduler {
       // queue, so it must not be asked again before the period passes.
       const last =
         run && request ? (run > request ? run : request) : (run ?? request);
-      if (!isSyncDue(policy, last, now)) continue;
+      if (!isSyncDue(policy, last, now)) {
+        // Not due for a full reconciliation: a store without webhooks gets
+        // its hourly incremental read instead (HU-032).
+        const every = policy.incrementalEveryMinutes;
+        if (
+          every !== undefined &&
+          this.deps.queue.requestIncrementalSync &&
+          isIncrementalDue(every, incremental.get(source.id) ?? last, now)
+        ) {
+          await this.deps.queue.requestIncrementalSync(source.id);
+          requested.push(source.id);
+        }
+        continue;
+      }
       await this.deps.queue.requestFullSync(
         source.id,
         policy.mode === 'PUBLIC'
@@ -77,4 +98,48 @@ export class SyncScheduler {
     }
     return requested;
   }
+
+  /**
+   * The most recent incremental or full activity of each source: runs of any
+   * of those scopes and any request (an incremental request waiting in the
+   * queue counts, so it is never asked twice).
+   */
+  private async lastIncrementalActivity(
+    ids: string[],
+  ): Promise<Map<string, Date>> {
+    const [runs, requests] = await Promise.all([
+      this.deps.prisma.syncRun.groupBy({
+        by: ['sourceId'],
+        where: {
+          sourceId: { in: ids },
+          scope: { in: ['FULL', 'INCREMENTAL'] },
+        },
+        _max: { startedAt: true },
+      }),
+      this.deps.prisma.syncRequest.groupBy({
+        by: ['sourceId'],
+        where: { sourceId: { in: ids } },
+        _max: { createdAt: true },
+      }),
+    ]);
+    const latest = new Map<string, Date>();
+    for (const row of [
+      ...runs.map((r) => [r.sourceId, r._max.startedAt] as const),
+      ...requests.map((r) => [r.sourceId, r._max.createdAt] as const),
+    ]) {
+      const [sourceId, at] = row;
+      const current = latest.get(sourceId);
+      if (at && (!current || at > current)) latest.set(sourceId, at);
+    }
+    return latest;
+  }
+}
+
+function isIncrementalDue(
+  everyMinutes: number,
+  last: Date | null,
+  now: Date,
+): boolean {
+  if (last === null) return true;
+  return now.getTime() - last.getTime() >= everyMinutes * 60_000;
 }

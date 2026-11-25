@@ -6,6 +6,7 @@ import {
   offerValuesChanged,
   offerValuesFromItem,
   assessPrice,
+  priceFormatOfKind,
   offerFromItem,
   parseStock,
   pricePerUnit,
@@ -334,6 +335,89 @@ describe('Historial de la oferta: qué cambia', () => {
   it('un cambio de despacho no genera historial', () => {
     expect(offerValuesChanged(base, { ...base, shipping: 'Gratis' })).toBe(
       false,
+    );
+  });
+});
+
+describe('Precio en formato estricto (importación de archivos)', () => {
+  it.each([
+    ['«12.000» en CLP puede ser 12000 en formato chileno', '12.000', 'CLP'],
+    ['«12990.0» en CLP', '12990.0', 'CLP'],
+    ['«12990.00» en CLP', '12990.00', 'CLP'],
+    ['«19.990» en USD', '19.990', 'USD'],
+    ['«19.990» en USD (explícito)', '19.990', 'USD'],
+  ])('%s: precio desconocido + AMBIGUOUS_PRICE', (_name, value, currency) => {
+    expect(assessPrice(value, currency)).toEqual({
+      price: null,
+      ambiguous: true,
+    });
+    expect(assessPrice(value, currency, 'STRICT')).toEqual({
+      price: null,
+      ambiguous: true,
+    });
+  });
+
+  it('los precios exactos siguen leyéndose igual', () => {
+    expect(assessPrice('12990', 'CLP')).toEqual({
+      price: '12990',
+      ambiguous: false,
+    });
+    expect(assessPrice('19.99', 'USD')).toEqual({
+      price: '19.99',
+      ambiguous: false,
+    });
+  });
+});
+
+describe('Precio en formato decimal de máquina (Shopify y WooCommerce)', () => {
+  type Case = [string, string | number, string | null, string | null, boolean];
+  it.each<Case>([
+    ['«12990» en CLP', '12990', 'CLP', '12990', false],
+    ['«12990.0» en CLP', '12990.0', 'CLP', '12990', false],
+    ['«12990.00» en CLP', '12990.00', 'CLP', '12990', false],
+    // In a machine decimal the dot is always the decimal separator, so
+    // "12.000" is twelve pesos, not 12000.
+    [
+      '«12.000» en CLP es 12 (punto decimal de máquina)',
+      '12.000',
+      'CLP',
+      '12',
+      false,
+    ],
+    ['«19.990» en USD es 19.99', '19.990', 'USD', '19.99', false],
+    ['«19.99» en USD', '19.99', 'USD', '19.99', false],
+    ['«1.2340» en KWD es 1.234', '1.2340', 'KWD', '1.234', false],
+    ['«12990.5» en CLP nunca se redondea', '12990.5', 'CLP', null, true],
+    ['«12990.50» en CLP nunca se redondea', '12990.50', 'CLP', null, true],
+    ['«19.995» en USD nunca se redondea', '19.995', 'USD', null, true],
+    ['«12.990,50» sigue siendo ambiguo', '12.990,50', 'CLP', null, true],
+    ['«12,990» sigue siendo ambiguo', '12,990', 'CLP', null, true],
+    ['«$12990» sigue siendo ambiguo', '$12990', 'CLP', null, true],
+    ['«1 200» sigue siendo ambiguo', '1 200', 'CLP', null, true],
+    ['«12990 » con espacios sigue siendo ambiguo', '12990 ', 'CLP', null, true],
+    ['«12990.00» sin moneda válida', '12990.00', null, '12990', false],
+    ['«12990.50» sin moneda válida', '12990.50', null, null, true],
+    ['cero queda desconocido', '0.00', 'CLP', null, false],
+  ])('%s', (_name, value, currency, price, ambiguous) => {
+    expect(assessPrice(value, currency, 'MACHINE_DECIMAL')).toEqual({
+      price,
+      ambiguous,
+    });
+  });
+
+  it('el formato depende del tipo de fuente y es estricto si no se conoce', () => {
+    expect(priceFormatOfKind('SHOPIFY')).toBe('MACHINE_DECIMAL');
+    expect(priceFormatOfKind('WOOCOMMERCE')).toBe('MACHINE_DECIMAL');
+    expect(priceFormatOfKind('FILE_IMPORT')).toBe('STRICT');
+    expect(priceFormatOfKind('PUBLIC')).toBe('STRICT');
+    expect(priceFormatOfKind(null)).toBe('STRICT');
+  });
+
+  it('el ítem se evalúa con el formato indicado', () => {
+    const declared = item({ price: '12990.00', currency: 'CLP' });
+    expect(offerFromItem(declared).priceAmbiguous).toBe(true);
+    expect(offerFromItem(declared, 'MACHINE_DECIMAL').values.price).toBe(
+      '12990',
     );
   });
 });

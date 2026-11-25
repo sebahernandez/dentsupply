@@ -5,7 +5,11 @@ import {
   type ConnectorMapper,
 } from '../domain/mapper.js';
 import { normalizePublication, withPriceReview } from '../domain/normalizer.js';
-import { offerFromItem, offerValuesChanged } from '../domain/offer.js';
+import {
+  offerFromItem,
+  offerValuesChanged,
+  priceFormatOfKind,
+} from '../domain/offer.js';
 import { validateItem } from '../domain/validation.js';
 import {
   SourceNotFoundError,
@@ -157,7 +161,10 @@ export class RemapService {
             ? 'NOT_CURRENT'
             : 'ACTIVE'
           : publication.status;
-    const { values, priceAmbiguous } = offerFromItem(item);
+    const { values, priceAmbiguous } = offerFromItem(
+      item,
+      priceFormatOfKind(source.kind),
+    );
     const title = clean(item.title);
     const brandRaw = clean(item.brand);
     await repo.remapPublication(publication.id, {

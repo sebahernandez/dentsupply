@@ -33,6 +33,7 @@ import {
 } from './ports.js';
 import type { SourceRegistryService } from './source-registry-service.js';
 import type { StaffNotificationService } from './staff-notification-service.js';
+import type { SupplierNotificationService } from './supplier-notification-service.js';
 
 /** Reasons of the executor itself (the pure gate has its own, SkipReason). */
 type ExtraSkipReason = 'ROBOTS_NOT_CHECKED' | (string & {});
@@ -44,7 +45,10 @@ export interface ExecuteRequest {
   maxAttempts?: number;
   /** A feed decided by the caller (FILE_IMPORT); otherwise the connector's. */
   feed?: PublicationFeed;
-  /** PRODUCT for a webhook refresh of some items (HU-031); default FULL. */
+  /**
+   * PRODUCT for a webhook refresh of some items (HU-031); INCREMENTAL for the
+   * hourly read of a store without webhooks (HU-032); default FULL.
+   */
   scope?: SyncRunScope;
 }
 
@@ -77,6 +81,11 @@ export interface SyncExecutorDeps {
   ingestion: IngestionService;
   registry: SourceRegistryService;
   notifier: StaffNotificationService;
+  /** Tells the supplier OWNERs when their store revokes the integration. */
+  supplierNotifier?: Pick<
+    SupplierNotificationService,
+    'notifyIntegrationRevoked'
+  >;
   connectors: ConnectorRegistry;
   /** Required to sync PUBLIC sources whose basis is terms of use + robots.txt. */
   robots?: RobotsPolicyPort;
@@ -121,7 +130,14 @@ export class SyncExecutor {
 
     const outcome = await this.deps.ingestion.execute(
       request.sourceId,
-      (source) => this.decide(source, attempt, request.feed, connector),
+      (source) =>
+        this.decide(
+          source,
+          attempt,
+          request.feed,
+          connector,
+          request.scope ?? 'FULL',
+        ),
       { attempt, ...(request.scope ? { scope: request.scope } : {}) },
     );
     if (outcome.status === 'SKIPPED') return outcome;
@@ -137,6 +153,7 @@ export class SyncExecutor {
     attempt: number,
     explicitFeed: PublicationFeed | undefined,
     connector: ReturnType<ConnectorRegistry['get']> | null,
+    scope: SyncRunScope,
   ): Promise<SyncResolution> {
     const { prisma, registry } = this.deps;
     const now = this.clock.now();
@@ -207,6 +224,7 @@ export class SyncExecutor {
     if (!connector) return { run: false, reason: 'NO_CONNECTOR' };
     const feed = await connector.createFeed(source, {
       attempt,
+      scope,
       crawlDelayMs,
       minRequestIntervalMs:
         source.kind === 'PUBLIC' ? publicRequestIntervalMs(crawlDelayMs) : 0,
@@ -244,15 +262,21 @@ export class SyncExecutor {
         failure,
       );
       if (transition) {
-        await this.deps.registry.systemTransition(source.id, {
-          to: transition.to,
-          reason: transition.reason,
-          action:
-            transition.to === 'REVOKED'
-              ? 'source.revoked'
-              : 'source.paused_by_failure',
-          metadata: { errorCode: failure.code, runId: summary.runId },
-        });
+        const { changed } = await this.deps.registry.systemTransition(
+          source.id,
+          {
+            to: transition.to,
+            reason: transition.reason,
+            action:
+              transition.to === 'REVOKED'
+                ? 'source.revoked'
+                : 'source.paused_by_failure',
+            metadata: { errorCode: failure.code, runId: summary.runId },
+          },
+        );
+        if (changed && transition.to === 'REVOKED') {
+          await this.notifySupplier(source.id);
+        }
         sourceStatus = transition.to;
         reason =
           transition.to === 'REVOKED' ? 'SOURCE_REVOKED' : 'SOURCE_BLOCKED';
@@ -266,6 +290,22 @@ export class SyncExecutor {
       exhausted: failure.kind === 'TRANSIENT',
       sourceStatus,
     };
+  }
+
+  /** A failed email to the supplier never changes the outcome either. */
+  private async notifySupplier(sourceId: string): Promise<void> {
+    if (!this.deps.supplierNotifier) return;
+    try {
+      await this.deps.supplierNotifier.notifyIntegrationRevoked(sourceId);
+    } catch (error) {
+      this.logger.error(
+        {
+          sourceId,
+          errorCode: error instanceof Error ? error.name : 'UnknownError',
+        },
+        'supplier notification failed',
+      );
+    }
   }
 
   /** A failed notification never changes the outcome of the sync. */

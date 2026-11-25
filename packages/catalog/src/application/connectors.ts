@@ -1,10 +1,12 @@
 import type { PublicationFeed } from './ports.js';
-import type { SourceInfo, SourceKind } from '../domain/types.js';
+import type { SourceInfo, SourceKind, SyncRunScope } from '../domain/types.js';
 
 /** What the executor knows when it asks a connector for a feed. */
 export interface ConnectorContext {
   /** 1-based attempt of the job. */
   attempt: number;
+  /** FULL (default) or INCREMENTAL: what the run is allowed to read. */
+  scope: SyncRunScope;
   /** robots.txt Crawl-delay in ms, when the source declares one. */
   crawlDelayMs: number | null;
   /**

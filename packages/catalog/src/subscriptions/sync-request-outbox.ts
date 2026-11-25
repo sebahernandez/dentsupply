@@ -1,8 +1,16 @@
 import { Prisma, type PrismaClient } from '@dentsupply/db';
 
+/**
+ * Reason of the hourly incremental read of a store without webhooks (HU-032).
+ * The worker runs a request with this reason as an INCREMENTAL run.
+ */
+export const INCREMENTAL_SYNC_REASON = 'SCHEDULED_INCREMENTAL';
+
 /** Asks for a full reconciliation of a source (the worker runs it). */
 export interface ReconciliationQueue {
   requestFullSync(sourceId: string, reason: string): Promise<void>;
+  /** Asks for an incremental read (only what changed since the last run). */
+  requestIncrementalSync?(sourceId: string): Promise<void>;
 }
 
 export interface PendingSyncRequest {
@@ -21,9 +29,22 @@ export class SyncRequestOutbox implements ReconciliationQueue {
   constructor(private readonly prisma: PrismaClient) {}
 
   async requestFullSync(sourceId: string, reason: string): Promise<void> {
+    // A waiting incremental request is upgraded: a full reconciliation must
+    // never be lost behind it.
     await this.prisma.$executeRaw(
       Prisma.sql`INSERT INTO "sync_requests" ("id", "sourceId", "reason")
         VALUES (gen_random_uuid(), ${sourceId}::uuid, ${reason})
+        ON CONFLICT ("sourceId") WHERE "enqueuedAt" IS NULL
+        DO UPDATE SET "reason" = EXCLUDED."reason"
+        WHERE "sync_requests"."reason" = ${INCREMENTAL_SYNC_REASON}
+          AND EXCLUDED."reason" <> ${INCREMENTAL_SYNC_REASON}`,
+    );
+  }
+
+  async requestIncrementalSync(sourceId: string): Promise<void> {
+    await this.prisma.$executeRaw(
+      Prisma.sql`INSERT INTO "sync_requests" ("id", "sourceId", "reason")
+        VALUES (gen_random_uuid(), ${sourceId}::uuid, ${INCREMENTAL_SYNC_REASON})
         ON CONFLICT ("sourceId") WHERE "enqueuedAt" IS NULL DO NOTHING`,
     );
   }

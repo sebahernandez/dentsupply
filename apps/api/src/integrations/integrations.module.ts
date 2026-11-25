@@ -17,6 +17,8 @@ import {
   ShopifyCredentialService,
   ShopifyInstallService,
   ShopifyWebhookService,
+  WooCommerceCredentialService,
+  WooCommerceInstallService,
 } from '@dentsupply/integrations';
 import { PlatformRoleGuard } from '../catalog-review/platform-role.guard.js';
 import { CLOCK, type Clock } from '../clinics/application/ports/clock.port.js';
@@ -34,12 +36,17 @@ import { SupplierAccessService } from '../suppliers/application/supplier-access.
 import { can } from '../suppliers/domain/supplier-policy.js';
 import { SuppliersModule } from '../suppliers/suppliers.module.js';
 import { ShopifyIntegrationService } from './application/shopify-integration.service.js';
+import { WooCommerceIntegrationService } from './application/woocommerce-integration.service.js';
 import {
   PlatformShopifyAppController,
   ShopifyCallbackController,
   ShopifyWebhookController,
   SupplierShopifyController,
 } from './http/shopify.controller.js';
+import {
+  SupplierWooCommerceController,
+  WooCommerceCallbackController,
+} from './http/woocommerce.controller.js';
 import {
   INTEGRATIONS_CONFIG,
   SHOPIFY_EGRESS,
@@ -48,9 +55,9 @@ import {
 } from './integrations.config.js';
 
 /**
- * Private integrations (HU-031): the Shopify OAuth connection of a supplier's
- * store, its webhooks and the staff registration of the supplier's custom
- * app. Every outbound call goes through the SSRF-safe egress client; tests
+ * Private integrations (HU-031, HU-032): the Shopify OAuth connection of a
+ * supplier's store, its webhooks and the staff registration of the supplier's
+ * custom app, and the WooCommerce authorization with read-only keys. Every outbound call goes through the SSRF-safe egress client; tests
  * replace SHOPIFY_EGRESS with one pointed at a local mock.
  */
 @Module({
@@ -60,6 +67,8 @@ import {
     ShopifyCallbackController,
     ShopifyWebhookController,
     PlatformShopifyAppController,
+    SupplierWooCommerceController,
+    WooCommerceCallbackController,
   ],
   providers: [
     {
@@ -194,7 +203,53 @@ import {
         });
       },
     },
+    {
+      provide: WooCommerceCredentialService,
+      inject: [PRISMA, INTEGRATIONS_CONFIG],
+      useFactory: (prisma: PrismaClient, config: IntegrationsConfig) =>
+        new WooCommerceCredentialService({ prisma, cipher: config.cipher }),
+    },
+    {
+      provide: WooCommerceInstallService,
+      inject: [
+        PRISMA,
+        PrismaCatalogStore,
+        WooCommerceCredentialService,
+        SHOPIFY_EGRESS,
+        SupplierAccessService,
+        INTEGRATIONS_CONFIG,
+        CLOCK,
+      ],
+      useFactory: (
+        prisma: PrismaClient,
+        store: PrismaCatalogStore,
+        credentials: WooCommerceCredentialService,
+        egress: EgressClient,
+        access: SupplierAccessService,
+        config: IntegrationsConfig,
+        clock: Clock,
+      ) =>
+        new WooCommerceInstallService({
+          prisma,
+          store,
+          credentials,
+          egress,
+          reconciliation: new SyncRequestOutbox(prisma),
+          // Checked again at the callback: roles and the subscription may
+          // have changed since the flow started.
+          authorize: async (supplierId, userId) => {
+            const membership = await access.findMembership(supplierId, userId);
+            if (!membership || !can(membership.role, 'integrations.connect')) {
+              return false;
+            }
+            return (await access.subscription(supplierId)).state === 'ACTIVE';
+          },
+          apiPublicUrl: config.apiPublicUrl,
+          now: () => clock.now(),
+        }),
+    },
     ShopifyIntegrationService,
+    WooCommerceIntegrationService,
   ],
 })
 export class IntegrationsModule {}

@@ -287,6 +287,8 @@ enum SyncRunStatus {
 enum SyncRunScope {
   FULL
   PRODUCT
+  /// Hourly incremental read of a store without webhooks (WooCommerce, HU-032).
+  INCREMENTAL
 }
 
 enum PublicationStatus {
@@ -373,6 +375,7 @@ model Supplier {
   requests                SupplierRequest[]
   shopifyApp              ShopifyApp?
   shopifyOAuthStates      ShopifyOAuthState[]
+  wooCommerceConnections  WooCommerceConnection[]
 
   @@map("suppliers")
 }
@@ -1149,6 +1152,35 @@ model ShopifyOAuthState {
 
   @@index([expiresAt])
   @@map("shopify_oauth_states")
+}
+
+/// A pending or finished WooCommerce authorization (HU-032). The connection
+/// token is the `user_id` sent to /wc-auth/v1/authorize: 256 random bits, only
+/// its SHA-256 hash is stored, valid 15 minutes, usable once. It is bound to
+/// the supplier, the user, the session (hash) and the store origin registered
+/// when the flow started; the callback never trusts a URL from its payload.
+model WooCommerceConnection {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique
+  supplierId  String    @db.Uuid
+  supplier    Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the user id: the table never holds a user next to a supplier
+  /// (no per-user trail). The callback finds the member whose hash matches
+  /// among the supplier's own OWNERs and MANAGERs to authorize them again.
+  userHash    String
+  /// SHA-256 of "user id | session id": checked when the browser returns.
+  sessionHash String
+  /// Normalized https origin of the store (no path, no port).
+  storeOrigin String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  /// Outcome once used: CONNECTED or a failure code. Never a message.
+  outcome     String?
+  sourceId    String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@map("woocommerce_connections")
 }
 
 /// Deliveries already received (HU-031): the delivery id is what makes a

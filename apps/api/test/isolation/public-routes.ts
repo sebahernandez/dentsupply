@@ -32,6 +32,8 @@ export const PUBLIC_ROUTES: Record<string, string> = {
     'public: reads the shared catalog; anonymous callers are limited by quota, signed-in callers only write their own history',
   'POST /webhooks/shopify':
     'credential-bound: nothing is processed unless the HMAC-SHA256 of the raw body verifies with the client secret of the supplier that owns the shop (401 otherwise); it can only enqueue a refresh read from the API or end that shop connection',
+  'POST /integrations/woocommerce/callback':
+    'credential-bound: nothing is stored unless the body carries a live single-use connection token (unknown, expired and used ones are discarded), read-only keys, and keys that work against the store registered when that token was issued (never a URL from the payload); it always answers 200 and leaks nothing about which tokens exist',
   'GET /search/quota':
     'public: reports the remaining anonymous quota of the caller own browser',
 };

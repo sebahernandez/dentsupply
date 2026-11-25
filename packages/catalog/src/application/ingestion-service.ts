@@ -5,7 +5,11 @@ import {
   normalizePublication,
   withPriceReview,
 } from '../domain/normalizer.js';
-import { offerFromItem, offerValuesChanged } from '../domain/offer.js';
+import {
+  offerFromItem,
+  offerValuesChanged,
+  priceFormatOfKind,
+} from '../domain/offer.js';
 import {
   classifyError,
   type ClassifiedFailure,
@@ -262,9 +266,10 @@ export class IngestionService {
         // A page that could not be read completely: what was seen is saved but
         // nothing may be declared missing (PARTIAL).
         complete = stream.complete && report.unreadablePages === 0;
-        if (scope === 'PRODUCT') {
+        if (scope === 'PRODUCT' || scope === 'INCREMENTAL') {
           // A partial read by design: what was seen is saved, nothing is
-          // declared missing here (the caller handles the removed variants).
+          // declared missing here (a PRODUCT caller handles the removed
+          // variants; the daily FULL reconciliation detects deletions).
           complete = false;
           status = report.unreadablePages === 0 ? 'COMPLETED' : 'PARTIAL';
         } else if (complete) {
@@ -474,7 +479,10 @@ export class IngestionService {
         mapperVersion: item.provenance?.mapperVersion ?? null,
       };
       if (status === 'INVALID') delta.invalid += 1;
-      const { values: offerValues, priceAmbiguous } = offerFromItem(item);
+      const { values: offerValues, priceAmbiguous } = offerFromItem(
+        item,
+        priceFormatOfKind(source.kind),
+      );
       const normalize = () =>
         withPriceReview(
           normalizePublication(

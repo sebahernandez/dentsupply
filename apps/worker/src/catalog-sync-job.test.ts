@@ -303,6 +303,26 @@ describe('handleCatalogSyncJob (reconciliación sin archivo)', () => {
     expect(result).toMatchObject({ status: 'COMPLETED' });
   });
 
+  it('la solicitud incremental horaria corre como lectura INCREMENTAL', async () => {
+    const execute = vi.fn().mockResolvedValue(completed());
+    await handleCatalogSyncJob(
+      { sourceId: SOURCE, reason: 'SCHEDULED_INCREMENTAL' },
+      { importDir: '/data/imports', execute },
+    );
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceId: SOURCE, scope: 'INCREMENTAL' }),
+    );
+  });
+
+  it('cualquier otra razón corre como reconciliación completa', async () => {
+    const execute = vi.fn().mockResolvedValue(completed());
+    await handleCatalogSyncJob(
+      { sourceId: SOURCE, reason: 'SCHEDULED_RECONCILIATION' },
+      { importDir: '/data/imports', execute },
+    );
+    expect(execute.mock.calls[0]?.[0]).not.toHaveProperty('scope');
+  });
+
   it('rechaza una carga sin fuente válida', async () => {
     await expect(
       handleCatalogSyncJob(

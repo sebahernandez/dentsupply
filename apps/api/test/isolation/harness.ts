@@ -557,6 +557,9 @@ export async function snapshot(world: IsolationWorld): Promise<string> {
     shopifyStates: await prisma.shopifyOAuthState.findMany({
       orderBy: { id: 'asc' },
     }),
+    wooCommerceConnections: await prisma.wooCommerceConnection.findMany({
+      orderBy: { id: 'asc' },
+    }),
     webhookDeliveries: await prisma.webhookDelivery.findMany({
       orderBy: { id: 'asc' },
     }),

@@ -376,6 +376,15 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
       clientSecret: 'client-secret-de-prueba-123456',
     }),
   },
+  // --- WooCommerce (HU-032) ---
+  {
+    // Acts only through a single-use token bound to the caller's own user and
+    // session: someone else's return tells nothing (it never touches A).
+    route: 'GET /integrations/woocommerce/return',
+    kind: 'self-only',
+    path: () =>
+      `/integrations/woocommerce/return?success=1&user_id=${'f'.repeat(64)}`,
+  },
   // --- supplier panel (tenant: Supplier Alfa, HU-040/HU-041) ---
   {
     route: 'GET /suppliers/:supplierId/subscription',
@@ -411,6 +420,15 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     kind: 'supplier-tenant',
     path: (ids) => `/suppliers/${ids.supplierId}/integrations/shopify/connect`,
     body: () => ({ shop: 'tienda-intrusa.myshopify.com' }),
+  },
+  {
+    // OWNER/MANAGER with a subscription in force (HU-032); the store URL is
+    // checked against the SSRF policy before anything is stored.
+    route: 'POST /suppliers/:supplierId/integrations/woocommerce/connect',
+    kind: 'supplier-tenant',
+    path: (ids) =>
+      `/suppliers/${ids.supplierId}/integrations/woocommerce/connect`,
+    body: () => ({ storeUrl: 'http://tienda-intrusa.example.cl' }),
   },
   {
     route: 'GET /suppliers/:supplierId/members',
