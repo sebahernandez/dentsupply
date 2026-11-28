@@ -137,24 +137,47 @@ El sistema SHALL extraer los ítems de cada lista con reglas deterministas o con
 - **THEN** su contenido no se envía a ningún servicio externo
 
 ### Requirement: HU-019 Ambigüedades
-El sistema SHALL cumplir: Señalar cantidades, unidades y atributos dudosos sin eliminar filas silenciosamente.
+El sistema SHALL señalar cada ítem dudoso con su motivo en lenguaje simple, SHALL NOT eliminar ni fusionar ítems por su cuenta, y SHALL NOT completar datos faltantes con supuestos.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Resumen de la lista
+- **GIVEN** una lista procesada
+- **WHEN** su titular la abre
+- **THEN** ve todos los ítems extraídos y un resumen, por ejemplo «30 ítems, 3 requieren revisión»
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «ambigüedades»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Cantidad faltante
+- **GIVEN** un ítem sin cantidad indicada
+- **WHEN** se extrae
+- **THEN** la cantidad queda vacía, nunca 1 por defecto, y el ítem se señala con «Falta la cantidad»
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Cantidad ambigua
+- **GIVEN** un ítem con una cantidad como «2-3», «1/2», «varios» o dos números posibles
+- **WHEN** se extrae
+- **THEN** la cantidad queda vacía y el ítem se señala con «Cantidad ambigua», mostrando el texto original
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Unidad o presentación dudosa
+- **GIVEN** un ítem cuya unidad no se reconoce o cuya presentación es ambigua según HU-025
+- **WHEN** se extrae
+- **THEN** esos campos quedan vacíos y el ítem se señala con el motivo correspondiente
+
+#### Scenario: Lectura de OCR insegura
+- **GIVEN** un ítem con palabras leídas con baja confianza según HU-018
+- **WHEN** se muestra
+- **THEN** se señala con «Lectura dudosa» y se destacan las palabras inseguras
+
+#### Scenario: Fila que probablemente no es un ítem
+- **GIVEN** una fila que parece un total, un subtotal, un encabezado repetido o una nota
+- **WHEN** se extrae
+- **THEN** se conserva señalada con «Probablemente no es un ítem», y el titular decide si la elimina
+
+#### Scenario: Posible duplicado
+- **GIVEN** dos ítems que parecen el mismo producto
+- **WHEN** se extraen
+- **THEN** ambos se conservan, señalados como «Posible duplicado», sin fusionarlos
+
+#### Scenario: Nada se elimina en silencio
+- **GIVEN** cualquier lista procesada
+- **WHEN** se compara con el documento original
+- **THEN** cada fila o línea con contenido tiene su ítem; solo se omiten las líneas completamente vacías
 
 ### Requirement: HU-020 Edición
 El sistema SHALL cumplir: Mostrar todos los ítems; corregir solo problemáticos; editar, agregar y eliminar manteniendo original.
