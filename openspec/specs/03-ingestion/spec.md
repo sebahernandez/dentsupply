@@ -229,24 +229,43 @@ El sistema SHALL mostrar todos los ítems de una lista en borrador, SHALL permit
 - **THEN** la confirmada solo se puede leer y sus cambios requieren una nueva versión según HU-022, y la ajena responde 404 según HU-015
 
 ### Requirement: HU-021 Confirmación
-El sistema SHALL cumplir: Confirmar explícitamente lista completa; búsqueda solo de versión confirmada.
+El sistema SHALL exigir que el titular confirme de forma explícita la lista completa, SHALL congelar esa versión al confirmarla y SHALL buscar ofertas solo para listas confirmadas.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Confirmación explícita de la lista completa
+- **GIVEN** una lista en borrador sin motivos de revisión abiertos
+- **WHEN** el titular revisa el resumen y elige «Confirmar lista completa»
+- **THEN** la lista pasa a CONFIRMED y su contenido queda congelado como una versión inmutable, con fecha
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «confirmación»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Confirmación bloqueada por pendientes
+- **GIVEN** una lista con ítems con motivos de revisión abiertos, o ítems activos sin descripción o sin cantidad
+- **WHEN** el titular intenta confirmarla
+- **THEN** se rechaza indicando cuántos ítems faltan y cuáles son, y la lista sigue en borrador
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Lista vacía
+- **GIVEN** una lista sin ítems activos
+- **WHEN** el titular intenta confirmarla
+- **THEN** se rechaza indicando que la lista no tiene ítems
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Búsqueda solo sobre la versión confirmada
+- **GIVEN** una lista confirmada
+- **WHEN** se confirma
+- **THEN** se buscan ofertas para cada ítem sobre el catálogo actual, con la clasificación de HU-004, y los resultados quedan asociados a esa versión
+- **AND** una lista en borrador nunca dispara búsquedas
+
+#### Scenario: Búsquedas de la lista fuera del historial
+- **GIVEN** una lista confirmada con sus búsquedas
+- **WHEN** el titular abre su historial de búsquedas de HU-003
+- **THEN** no aparecen ahí, porque pertenecen a la lista
+
+#### Scenario: Doble confirmación
+- **GIVEN** una lista confirmándose desde dos pestañas al mismo tiempo
+- **WHEN** ambas solicitudes llegan
+- **THEN** queda una sola versión confirmada
+
+#### Scenario: Resultados actualizables
+- **GIVEN** una lista confirmada hace un tiempo
+- **WHEN** el titular pide actualizar sus resultados
+- **THEN** se vuelve a buscar sobre el catálogo actual para la misma versión, sin modificar sus ítems
 
 ### Requirement: HU-022 Historial
 El sistema SHALL cumplir: Recuperar borradores y versiones con aislamiento por propietario.
