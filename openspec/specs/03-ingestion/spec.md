@@ -180,24 +180,53 @@ El sistema SHALL señalar cada ítem dudoso con su motivo en lenguaje simple, SH
 - **THEN** cada fila o línea con contenido tiene su ítem; solo se omiten las líneas completamente vacías
 
 ### Requirement: HU-020 Edición
-El sistema SHALL cumplir: Mostrar todos los ítems; corregir solo problemáticos; editar, agregar y eliminar manteniendo original.
+El sistema SHALL mostrar todos los ítems de una lista en borrador, SHALL permitir editarlos, agregarlos y eliminarlos, y SHALL conservar siempre lo extraído originalmente.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Todos los ítems, con foco en los dudosos
+- **GIVEN** una lista en READY_FOR_REVIEW con algunos ítems señalados
+- **WHEN** su titular la abre
+- **THEN** ve todos los ítems con los señalados destacados, y puede filtrar para ver solo los que requieren revisión
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «edición»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Editar un ítem
+- **GIVEN** un ítem de la lista
+- **WHEN** el titular corrige su descripción, cantidad, unidad, marca o código
+- **THEN** el cambio se guarda automáticamente, el original extraído sigue visible al lado, y el motivo de revisión se cierra si la corrección resolvió su causa
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Validación de la cantidad
+- **GIVEN** un ítem en edición
+- **WHEN** el titular ingresa una cantidad cero, negativa, no numérica o mayor a 100.000
+- **THEN** se rechaza con un error en el campo y el valor anterior se mantiene
+- **AND** se aceptan cantidades decimales positivas, por ejemplo 0,5
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Confirmar que un señalado está bien
+- **GIVEN** un ítem señalado, por ejemplo como «Posible duplicado» o «Lectura dudosa»
+- **WHEN** el titular indica que es correcto así
+- **THEN** el motivo se cierra sin modificar el ítem
+
+#### Scenario: Agregar un ítem
+- **GIVEN** una lista en borrador
+- **WHEN** el titular agrega un ítem a mano
+- **THEN** se incorpora marcado como agregado manualmente, sin evidencia de origen
+
+#### Scenario: Eliminar y restaurar
+- **GIVEN** un ítem de la lista
+- **WHEN** el titular lo elimina
+- **THEN** deja de contar para la lista, pero puede restaurarlo mientras la lista no esté confirmada
+
+#### Scenario: Volver al original
+- **GIVEN** un ítem editado
+- **WHEN** el titular elige restaurar el original
+- **THEN** vuelve a los valores extraídos y a sus motivos de revisión
+
+#### Scenario: Edición desde dos pestañas
+- **GIVEN** un ítem abierto en dos pestañas
+- **WHEN** se guarda un cambio en una y luego otro en la otra sobre una versión anterior
+- **THEN** el segundo se rechaza indicando que el ítem cambió, sin perder el primero
+
+#### Scenario: Lista confirmada o ajena
+- **GIVEN** una lista CONFIRMED, o una lista de otro usuario
+- **WHEN** alguien intenta editar sus ítems
+- **THEN** la confirmada solo se puede leer y sus cambios requieren una nueva versión según HU-022, y la ajena responde 404 según HU-015
 
 ### Requirement: HU-021 Confirmación
 El sistema SHALL cumplir: Confirmar explícitamente lista completa; búsqueda solo de versión confirmada.
