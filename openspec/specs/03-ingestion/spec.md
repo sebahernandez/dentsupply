@@ -92,24 +92,49 @@ El sistema SHALL procesar cada carga como un trabajo asíncrono con estados visi
 - **THEN** el procesamiento se cancela y no queda ningún ítem ni archivo
 
 ### Requirement: HU-018 Extracción
-El sistema SHALL cumplir: Usar parsers deterministas y multimodal para escaneos; preservar evidencia y no inventar atributos.
+El sistema SHALL extraer los ítems de cada lista con reglas deterministas o con OCR local, sin enviar su contenido a servicios externos, SHALL conservar la evidencia de dónde salió cada ítem y SHALL NOT inventar atributos que el documento no contiene.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Planilla con encabezados
+- **GIVEN** un XLSX o CSV con una fila de encabezados como «Producto», «Descripción», «Cantidad», «Unidad», «Marca» o «Código», incluidos sinónimos y variaciones de escritura
+- **WHEN** se procesa
+- **THEN** cada fila con datos se convierte en un ítem con los campos de esas columnas
+- **AND** en un XLSX con varias hojas se procesa la primera hoja con encabezados reconocibles y se informa qué hojas se ignoraron
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «extracción»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Planilla sin encabezados reconocibles
+- **GIVEN** una planilla cuyas columnas no se pueden identificar
+- **WHEN** se procesa
+- **THEN** cada fila se conserva como un ítem con su texto completo, sin asignar campos, y queda señalada como dudosa según HU-019
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Formato de CSV
+- **GIVEN** un CSV separado por coma, punto y coma o tabulación, en UTF-8 o Latin-1
+- **WHEN** se procesa
+- **THEN** se detectan el separador y la codificación sin alterar los acentos ni la ñ
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Texto pegado y PDF con texto
+- **GIVEN** texto pegado o un PDF con texto seleccionable
+- **WHEN** se procesa
+- **THEN** cada línea con contenido se convierte en un ítem, y se reconoce la cantidad cuando la línea la indica claramente, por ejemplo «3 x guantes nitrilo M» o «guantes nitrilo M - 3 cajas»
+
+#### Scenario: Foto o PDF escaneado
+- **GIVEN** una imagen o un PDF sin texto seleccionable
+- **WHEN** se procesa
+- **THEN** se lee con OCR local en español y cada línea reconocida se convierte en un ítem
+- **AND** si alguna palabra del ítem se leyó con menos de 80% de confianza, el ítem queda señalado como dudoso
+
+#### Scenario: Evidencia de cada ítem
+- **GIVEN** cualquier ítem extraído
+- **WHEN** se consulta su origen
+- **THEN** muestra el texto original exacto y su ubicación: hoja, fila y columna; número de línea; o página y zona de la imagen en el caso del OCR
+
+#### Scenario: Sin atributos inventados
+- **GIVEN** una línea que no indica marca, unidad o presentación
+- **WHEN** se extrae
+- **THEN** esos atributos quedan vacíos; la unidad y la presentación solo se completan con las reglas de normalización de HU-025 a partir del texto presente
+
+#### Scenario: Sin salida a terceros
+- **GIVEN** cualquier lista, en cualquier formato
+- **WHEN** se procesa
+- **THEN** su contenido no se envía a ningún servicio externo
 
 ### Requirement: HU-019 Ambigüedades
 El sistema SHALL cumplir: Señalar cantidades, unidades y atributos dudosos sin eliminar filas silenciosamente.
