@@ -312,21 +312,35 @@ El sistema SHALL permitir a cada titular recuperar sus listas en borrador y toda
 - **THEN** la respuesta es 404, según HU-015, y no aparece en ningún listado ajeno
 
 ### Requirement: HU-023 Errores
-El sistema SHALL cumplir: Conservar archivo y trabajo recuperable ante fallo de OCR o IA; edición manual posible.
+El sistema SHALL conservar el archivo y todo el trabajo del titular ante cualquier falla del lector o del OCR, y SHALL permitir siempre continuar con carga manual.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Falla total de la lectura
+- **GIVEN** una carga cuya lectura falla por completo
+- **WHEN** termina el procesamiento
+- **THEN** la lista queda FAILED con un motivo comprensible y un código de referencia, sin detalles técnicos, y el archivo se conserva
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «errores»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Continuar a mano
+- **GIVEN** una lista FAILED
+- **WHEN** el titular elige cargar los ítems a mano
+- **THEN** la lista pasa a borrador sin ítems, con el documento original visible al lado para transcribirlo
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Falla parcial
+- **GIVEN** un documento en el que algunas páginas o zonas no se pudieron leer
+- **WHEN** termina el procesamiento
+- **THEN** se conservan los ítems de las partes legibles, y cada parte ilegible queda como un aviso pendiente, por ejemplo «No se pudo leer la página 3», que impide confirmar hasta que el titular lo resuelva
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Archivo dañado
+- **GIVEN** un archivo corrupto o truncado
+- **WHEN** se procesa
+- **THEN** se informa que el archivo está dañado y se ofrece subir otro o cargar a mano
+
+#### Scenario: Reprocesar sin perder trabajo
+- **GIVEN** un borrador con ediciones manuales
+- **WHEN** el titular pide reprocesar el archivo
+- **THEN** se le advierte que la extracción nueva reemplazará los ítems extraídos, y solo se reprocesa si lo confirma
+- **AND** los ítems agregados a mano se conservan
+
+#### Scenario: El trabajo nunca se pierde por una falla interna
+- **GIVEN** un titular editando un borrador
+- **WHEN** falla un proceso en segundo plano, por ejemplo un reintento de lectura
+- **THEN** sus ediciones guardadas no se modifican
