@@ -342,6 +342,17 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     }),
   },
   {
+    route: 'GET /platform/sources/:sourceId/urls',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/sources/${ids.publicSourceId}/urls`,
+  },
+  {
+    route: 'PUT /platform/sources/:sourceId/urls',
+    kind: 'platform-admin',
+    path: (ids) => `/platform/sources/${ids.publicSourceId}/urls`,
+    body: () => ({ urls: [] }),
+  },
+  {
     route: 'POST /platform/sources/:sourceId/pause',
     kind: 'platform-admin',
     path: (ids) => `/platform/sources/${ids.pauseSourceId}/pause`,

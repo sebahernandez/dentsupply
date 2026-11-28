@@ -4,6 +4,14 @@ import type { PermissionBasis, SourceKind, SourceStatus } from './types.js';
 export const PRIVATE_RECONCILIATION_EVERY_HOURS = 24;
 export const PUBLIC_MIN_INTERVAL_HOURS = 24;
 export const PUBLIC_MIN_REQUEST_INTERVAL_MS = 1000;
+/**
+ * A public site that answered with an access control may ask us to wait (its
+ * Retry-After). It is honoured up to this long; a longer ask is capped so one
+ * header cannot silence a source for months (the staff can still pause it).
+ */
+export const PUBLIC_RETRY_AFTER_CAP_MS = 7 * 24 * 3_600_000;
+/** Consecutive runs stopped by access controls that pause a source (HU-033). */
+export const ACCESS_BLOCKS_BEFORE_PAUSE = 2;
 /** The terms-of-use evidence of a public source is re-verified every 90 days. */
 export const EVIDENCE_MAX_AGE_DAYS = 90;
 const HOUR_MS = 3_600_000;
@@ -111,6 +119,7 @@ export type SkipReason =
   | 'NO_EVIDENCE'
   | 'EVIDENCE_EXPIRED'
   | 'MIN_INTERVAL'
+  | 'RETRY_AFTER'
   | 'ROBOTS_DISALLOWED'
   | 'NO_CONNECTOR';
 
@@ -123,6 +132,8 @@ export interface GateInput {
   lastRunStartedAt: Date | null;
   /** Retries of one execution are not a new execution. */
   attempt: number;
+  /** The site's Retry-After of its last access control, when still pending. */
+  notBefore?: Date | null;
   now: Date;
 }
 
@@ -174,6 +185,9 @@ export function evaluateSyncGate(input: GateInput): GateDecision {
       },
     };
   }
+  if (input.notBefore && input.now.getTime() < input.notBefore.getTime()) {
+    return { run: false, reason: 'RETRY_AFTER' };
+  }
   if (
     input.attempt <= 1 &&
     input.lastRunStartedAt !== null &&
@@ -209,4 +223,19 @@ export function isSyncDue(
   if (everyHours === null) return false;
   if (lastRunStartedAt === null) return true;
   return now.getTime() - lastRunStartedAt.getTime() >= everyHours * HOUR_MS;
+}
+
+/**
+ * When a public source may be requested again after an access control: the
+ * Retry-After of the site counted from the start of the run, capped. Null when
+ * the site gave none (the normal 24 hour spacing applies).
+ */
+export function accessBlockNotBefore(
+  startedAt: Date,
+  retryAfterMs: number | null,
+): Date | null {
+  if (retryAfterMs === null || retryAfterMs <= 0) return null;
+  return new Date(
+    startedAt.getTime() + Math.min(retryAfterMs, PUBLIC_RETRY_AFTER_CAP_MS),
+  );
 }

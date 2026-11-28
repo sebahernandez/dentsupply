@@ -37,7 +37,7 @@ export class SyncScheduler {
     if (kinds.length === 0) return [];
     const sources = await this.deps.prisma.source.findMany({
       where: { status: 'ACTIVE', kind: { in: kinds } },
-      select: { id: true, kind: true, syncPolicy: true },
+      select: { id: true, kind: true, syncPolicy: true, syncNotBefore: true },
       orderBy: { id: 'asc' },
     });
     if (sources.length === 0) return [];
@@ -67,6 +67,9 @@ export class SyncScheduler {
     );
     const requested: string[] = [];
     for (const source of sources) {
+      // A site that asked us to wait (Retry-After of an access control) is
+      // not requested before then (HU-033).
+      if (source.syncNotBefore && source.syncNotBefore > now) continue;
       const policy = readSyncPolicy(source.syncPolicy);
       const run = lastRun.get(source.id) ?? null;
       const request = lastRequest.get(source.id) ?? null;

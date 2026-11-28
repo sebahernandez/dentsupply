@@ -128,3 +128,46 @@ export class HttpRobotsPolicy implements RobotsPolicy {
     };
   }
 }
+
+/**
+ * A parsed robots.txt for one origin, queried per URL (HU-033). `isAllowed`
+ * answers for the DentSupply user agent only.
+ */
+export interface RobotsRules {
+  isAllowed(url: string): boolean;
+  /** Crawl-delay of the DentSupply group, in ms; null when it declares none. */
+  crawlDelayMs: number | null;
+  /** Absolute URLs of the `Sitemap:` lines, in file order. */
+  sitemaps: string[];
+}
+
+/** What a site without a robots.txt allows: everything, no delay, no sitemap. */
+export const ALLOW_ALL_ROBOTS: RobotsRules = {
+  isAllowed: () => true,
+  crawlDelayMs: null,
+  sitemaps: [],
+};
+
+/**
+ * Parses the text of a robots.txt (RFC 9309 group matching by the
+ * `DentSupplyBot` token). A URL of another origin is never allowed: the file
+ * says nothing about it.
+ */
+export function parseRobotsRules(
+  robotsUrl: string,
+  text: string,
+  token: string = BOT_PRODUCT_TOKEN,
+): RobotsRules {
+  const parser = robotsParser(robotsUrl, text);
+  const delaySeconds = parser.getCrawlDelay(token);
+  return {
+    isAllowed: (url) => parser.isAllowed(url, token) === true,
+    crawlDelayMs:
+      delaySeconds !== undefined &&
+      Number.isFinite(delaySeconds) &&
+      delaySeconds >= 0
+        ? Math.round(delaySeconds * 1000)
+        : null,
+    sitemaps: parser.getSitemaps(),
+  };
+}

@@ -20,6 +20,7 @@ import {
 } from '@dentsupply/catalog';
 import {
   CredentialCipher,
+  PublicConnector,
   ShopifyConnector,
   ShopifyCredentialService,
   ShopifyRefreshOutbox,
@@ -127,8 +128,8 @@ const sourceRegistry = new SourceRegistryService({
   store: catalogStore,
   logger,
 });
-// The Shopify (7c) and WooCommerce (7d) connectors register here; public
-// sites (7e) will too. A kind without a connector is acknowledged as skipped.
+// The Shopify (7c), WooCommerce (7d) and public-site (7e) connectors register
+// here. A kind without a connector is acknowledged as skipped.
 // Credentials are decrypted only here, with CREDENTIALS_ENCRYPTION_KEY (a
 // missing or malformed key stops the worker at startup).
 const credentials = new ShopifyCredentialService({
@@ -148,7 +149,10 @@ const woocommerceConnector = new WooCommerceConnector({
 });
 const connectors = new ConnectorRegistry()
   .register('SHOPIFY', shopifyConnector)
-  .register('WOOCOMMERCE', woocommerceConnector);
+  .register('WOOCOMMERCE', woocommerceConnector)
+  // Public sites (HU-033): the executor's gate only lets an ACTIVE source with
+  // current evidence reach it; it sends the egress client's fixed User-Agent.
+  .register('PUBLIC', new PublicConnector({ prisma, egress }));
 const syncExecutor = new SyncExecutor({
   prisma,
   store: catalogStore,

@@ -5,6 +5,7 @@ export type StaffNotificationReason =
   | 'RETRIES_EXHAUSTED'
   | 'ROBOTS_DISALLOWED'
   | 'SOURCE_BLOCKED'
+  | 'ACCESS_BLOCKED'
   | 'SOURCE_REVOKED'
   | 'SYNC_FAILED';
 
@@ -18,6 +19,8 @@ export const STAFF_NOTIFICATION_REASONS: Record<
     'El robots.txt del sitio ya no permite las rutas de productos: la sincronización no se ejecutó y la fuente quedó en pausa.',
   SOURCE_BLOCKED:
     'El sitio retiró o bloqueó el acceso: la fuente pública quedó en pausa hasta que el equipo la revise.',
+  ACCESS_BLOCKED:
+    'Las dos últimas ejecuciones se detuvieron porque el sitio respondió con un control de acceso (401, 403, 429 o un desafío anti-bot): la fuente pública quedó en pausa hasta que el equipo la revise. No se intenta resolver ni evadir el control.',
   SOURCE_REVOKED:
     'La fuente quedó revocada: se retiraron las credenciales o el permiso, o la tienda ya no existe.',
   SYNC_FAILED:

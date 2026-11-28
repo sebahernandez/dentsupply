@@ -1,4 +1,6 @@
 import { Prisma, type PrismaClient } from '@dentsupply/db';
+import { createHash } from 'node:crypto';
+import { normalizeSiteUrl } from '../domain/public-url.js';
 import {
   InvalidSourceDomainError,
   normalizeSourceDomain,
@@ -36,7 +38,9 @@ export type SourceRegistryErrorCode =
   | 'REASON_REQUIRED'
   | 'EVIDENCE_REQUIRED'
   | 'EVIDENCE_IN_FUTURE'
-  | 'EVIDENCE_TOO_OLD';
+  | 'EVIDENCE_TOO_OLD'
+  | 'INVALID_URL'
+  | 'TOO_MANY_URLS';
 
 export class SourceRegistryError extends Error {
   constructor(
@@ -100,6 +104,10 @@ export interface SourceRunView {
   errorCodes: Record<string, number>;
   errorCode: string | null;
   failureKind: string | null;
+  /** Access control that stopped a public run on purpose (HU-033). */
+  stopReason: string | null;
+  /** Counters of a public run (discovered, requested, skipped...). */
+  details: Record<string, number | boolean> | null;
 }
 
 export interface SourceView {
@@ -124,9 +132,15 @@ export interface SourceDetailView extends SourceView {
   recentRuns: SourceRunView[];
   /** Whether credentials are stored (never their content). */
   hasCredential: boolean;
+  /** Public sources: how many URLs the staff registered (0 = use the sitemap). */
+  urlListCount: number | null;
+  /** No sync starts before this instant (a site's Retry-After, HU-033). */
+  syncNotBefore: string | null;
 }
 
 const DAY_MS = 24 * 3_600_000;
+/** Most URLs of a staff list: the same bound as the pages of one run (HU-033). */
+export const MAX_PUBLIC_URL_LIST = 5000;
 const MAX_REASON = 500;
 const MAX_REFERENCE = 2000;
 
@@ -209,6 +223,7 @@ export class SourceRegistryService {
           include: { verifiedBy: { select: { id: true, name: true } } },
         },
         syncRuns: { orderBy: { startedAt: 'desc' }, take: 10 },
+        _count: { select: { publicUrls: true } },
       },
     });
     if (!row) throw new SourceRegistryError('SOURCE_NOT_FOUND');
@@ -240,8 +255,13 @@ export class SourceRegistryService {
         errorCodes: run.errorCodes as Record<string, number>,
         errorCode: run.errorCode,
         failureKind: run.failureKind,
+        stopReason: run.stopReason,
+        details:
+          (run.details as Record<string, number | boolean> | null) ?? null,
       })),
       hasCredential: row.credential !== null,
+      urlListCount: row.kind === 'PUBLIC' ? row._count.publicUrls : null,
+      syncNotBefore: row.syncNotBefore?.toISOString() ?? null,
     };
   }
 
@@ -408,6 +428,97 @@ export class SourceRegistryService {
       });
     });
     return this.detail(sourceId);
+  }
+
+  // ---- URL list of a public source (HU-033) --------------------------
+
+  /** The URLs the staff registered for a public source, in their order. */
+  async getUrlList(sourceId: string): Promise<{ urls: string[] }> {
+    const source = await this.requirePublic(sourceId);
+    const rows = await this.prisma.sourcePublicUrl.findMany({
+      where: { sourceId: source.id },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { url: true },
+    });
+    return { urls: rows.map((r) => r.url) };
+  }
+
+  /**
+   * Replaces the URL list of a public source (HU-033). Every URL must be
+   * https and on the exact host of the source, otherwise the whole list is
+   * rejected and nothing changes. Duplicates collapse; an empty list removes
+   * it (the indexer then reads the sitemap). Audited with who, how many and a
+   * fingerprint of the list.
+   */
+  async setUrlList(
+    actorUserId: string,
+    sourceId: string,
+    input: unknown,
+  ): Promise<{ urls: string[] }> {
+    const source = await this.requirePublic(sourceId);
+    if (!Array.isArray(input)) throw new SourceRegistryError('INVALID_INPUT');
+    if (input.length > MAX_PUBLIC_URL_LIST) {
+      throw new SourceRegistryError('TOO_MANY_URLS');
+    }
+    const urls: string[] = [];
+    const seen = new Set<string>();
+    for (const [index, entry] of input.entries()) {
+      const normalized =
+        typeof entry === 'string' && source.domain
+          ? normalizeSiteUrl(entry, source.domain)
+          : null;
+      if (normalized === null) {
+        throw new SourceRegistryError('INVALID_URL', `entry ${index + 1}`);
+      }
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        urls.push(normalized);
+      }
+    }
+    await this.store.withLock(`source.registry:${sourceId}`, async () => {
+      await this.prisma.$transaction(async (tx) => {
+        const previous = await tx.sourcePublicUrl.count({
+          where: { sourceId },
+        });
+        await tx.sourcePublicUrl.deleteMany({ where: { sourceId } });
+        if (urls.length > 0) {
+          await tx.sourcePublicUrl.createMany({
+            data: urls.map((url, position) => ({ sourceId, url, position })),
+          });
+        }
+        await tx.auditEvent.create({
+          data: {
+            actorUserId,
+            action: 'source.url_list_replaced',
+            result: 'success',
+            targetType: 'source',
+            targetId: sourceId,
+            metadata: {
+              count: urls.length,
+              previousCount: previous,
+              fingerprint: createHash('sha256')
+                .update(urls.join('\n'))
+                .digest('hex'),
+            },
+          },
+        });
+      });
+    });
+    return { urls };
+  }
+
+  private async requirePublic(
+    sourceId: string,
+  ): Promise<{ id: string; domain: string | null }> {
+    const source = await this.prisma.source.findUnique({
+      where: { id: sourceId },
+      select: { id: true, kind: true, domain: true },
+    });
+    if (!source) throw new SourceRegistryError('SOURCE_NOT_FOUND');
+    if (source.kind !== 'PUBLIC') {
+      throw new SourceRegistryError('NOT_PUBLIC_SOURCE');
+    }
+    return source;
   }
 
   // ---- pause and resume (HU-030) -------------------------------------

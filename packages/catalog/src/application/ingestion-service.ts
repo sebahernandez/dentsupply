@@ -32,6 +32,8 @@ import {
   type CatalogStore,
   type Clock,
   type LoggerPort,
+  type FeedReport,
+  type FeedStop,
   type FeedStream,
   type PublicationFeed,
   type RunCounts,
@@ -60,6 +62,8 @@ export interface SyncRunSummary {
   errorCodes: Record<string, number>;
   /** How a FAILED run is classified; null when the run did not fail. */
   failure: ClassifiedFailure | null;
+  /** The access control that stopped a public run on purpose (HU-033). */
+  stop?: FeedStop | null;
 }
 
 /** A sync that did not run (the source may not sync now). */
@@ -242,6 +246,8 @@ export class IngestionService {
       let complete = false;
       let errorCode: string | null = null;
       let failure: ClassifiedFailure | null = null;
+      let stop: FeedStop | null = null;
+      let details: Record<string, number | boolean> | null = null;
 
       try {
         const dictionary = new BrandDictionary(await this.store.listBrands());
@@ -263,6 +269,8 @@ export class IngestionService {
         }
         const report = readReport(stream);
         for (const item of report.itemErrors) addError(item.code);
+        stop = report.stop ?? null;
+        details = report.details ?? null;
         // A page that could not be read completely: what was seen is saved but
         // nothing may be declared missing (PARTIAL).
         complete = stream.complete && report.unreadablePages === 0;
@@ -326,6 +334,8 @@ export class IngestionService {
         errors,
         errorCodes,
         failureKind: failure?.kind ?? null,
+        stopReason: stop?.code ?? null,
+        details,
       });
       await this.safeAudit({
         action: 'catalog.sync_run.finished',
@@ -347,6 +357,7 @@ export class IngestionService {
           durationMs,
           errors,
           errorCodes,
+          ...(stop ? { stopReason: stop.code } : {}),
           ...counts,
         },
       });
@@ -366,6 +377,7 @@ export class IngestionService {
         errors,
         errorCodes,
         failure,
+        stop,
       };
     });
   }
@@ -612,7 +624,7 @@ const emptyCounts = (): RunCounts => ({
   missing: 0,
 });
 
-const readReport = (stream: FeedStream) =>
+const readReport = (stream: FeedStream): FeedReport =>
   stream.report?.() ?? { itemErrors: [], unreadablePages: 0 };
 
 /** A feed whose `open` throws what stopped the run from starting. */

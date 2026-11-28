@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   EVIDENCE_MAX_AGE_DAYS,
+  PUBLIC_RETRY_AFTER_CAP_MS,
+  accessBlockNotBefore,
   defaultSyncPolicy,
   evaluateSyncGate,
   evidenceExpiresAt,
@@ -166,4 +168,43 @@ describe('Ritmo y calendario (HU-030)', () => {
       );
     },
   );
+});
+
+describe('Retry-After de un control de acceso (HU-033)', () => {
+  const base: GateInput = {
+    kind: 'PUBLIC',
+    status: 'ACTIVE',
+    evidence: { basis: 'TERMS_AND_ROBOTS', verifiedAt: ago(DAY) },
+    lastRunStartedAt: null,
+    attempt: 1,
+    now,
+  };
+
+  it('mientras no pase el Retry-After la compuerta no deja correr, aunque hayan pasado 24 horas', () => {
+    expect(
+      evaluateSyncGate({
+        ...base,
+        lastRunStartedAt: ago(2 * DAY),
+        notBefore: new Date(now.getTime() + 1000),
+      }),
+    ).toEqual({ run: false, reason: 'RETRY_AFTER' });
+    expect(
+      evaluateSyncGate({ ...base, notBefore: new Date(now.getTime() - 1) }),
+    ).toEqual({ run: true });
+    expect(evaluateSyncGate({ ...base, notBefore: null })).toEqual({
+      run: true,
+    });
+  });
+
+  it('el Retry-After cuenta desde el inicio de la ejecución, se acota a 7 días y sin él no hay espera extra', () => {
+    const started = new Date('2026-11-24T10:00:00Z');
+    expect(accessBlockNotBefore(started, 120_000)?.toISOString()).toBe(
+      '2026-11-24T10:02:00.000Z',
+    );
+    expect(accessBlockNotBefore(started, 90 * DAY)?.getTime()).toBe(
+      started.getTime() + PUBLIC_RETRY_AFTER_CAP_MS,
+    );
+    expect(accessBlockNotBefore(started, null)).toBeNull();
+    expect(accessBlockNotBefore(started, 0)).toBeNull();
+  });
 });

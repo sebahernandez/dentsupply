@@ -402,10 +402,14 @@ model Source {
   domain               String?
   /// Sync policy of the source (HU-030): see the domain `SyncPolicy` type.
   syncPolicy           Json         @default("{}")
+  /// Public sources: no sync may start before this instant (the Retry-After
+  /// of a site that answered with an access control, HU-033). Null = free.
+  syncNotBefore        DateTime?
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
 
   syncRuns           SyncRun[]
+  publicUrls         SourcePublicUrl[]
   publications       Publication[]
   credential         SourceCredential?
   syncRequests       SyncRequest[]
@@ -437,6 +441,22 @@ model SourcePermissionEvidence {
 
   @@index([sourceId, verifiedAt])
   @@map("source_permission_evidence")
+}
+
+/// URLs the staff registered for a PUBLIC source as its discovery list
+/// (HU-033): when the source has any, the indexer reads them instead of the
+/// sitemap. Always https and on the exact domain of the source.
+model SourcePublicUrl {
+  id        String   @id @default(uuid()) @db.Uuid
+  sourceId  String   @db.Uuid
+  source    Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  url       String
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@unique([sourceId, url])
+  @@index([sourceId, position])
+  @@map("source_public_urls")
 }
 
 /// One row per notification sent to the staff (HU-036). It is what limits the
@@ -483,6 +503,12 @@ model SyncRun {
   /// TRANSIENT, PERMANENT or UNKNOWN for FAILED runs.
   failureKind String?
   scope       SyncRunScope  @default(FULL)
+  /// Why a public run stopped early on purpose (an access control of the
+  /// site, HU-033), for example ACCESS_HTTP_403. Null for any other run.
+  stopReason  String?
+  /// Counters of the run that do not fit the columns above (public indexing:
+  /// discovered, requested, skipped by robots.txt...). Never content.
+  details     Json?
 
   versionsWritten  PublicationVersion[]
   seenPublications Publication[]        @relation("PublicationLastSeenRun")

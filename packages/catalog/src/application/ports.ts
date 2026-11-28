@@ -29,6 +29,21 @@ export interface FeedReport {
   itemErrors: { code: string }[];
   /** Pages of the source that could not be read completely: run PARTIAL. */
   unreadablePages: number;
+  /**
+   * The feed stopped ON PURPOSE because the site answered with an access
+   * control (HU-033): the run ends PARTIAL, nothing is declared missing and
+   * the retry-after is recorded. Never retried, never worked around.
+   */
+  stop?: FeedStop | null;
+  /** Counters of the run for the staff (never content). */
+  details?: Record<string, number | boolean> | undefined;
+}
+
+export interface FeedStop {
+  /** Short code, for example `ACCESS_HTTP_403` or `ACCESS_CHALLENGE`. */
+  code: string;
+  /** The site's Retry-After, in ms, when it gave one. */
+  retryAfterMs: number | null;
 }
 
 /** A stream of items for one sync run. */
@@ -168,6 +183,10 @@ export interface RunFinish {
   errors: number;
   errorCodes: Record<string, number>;
   failureKind: ClassifiedFailure['kind'] | null;
+  /** Code of the access control that stopped a public run on purpose. */
+  stopReason?: string | null;
+  /** Counters of the run (public indexing). */
+  details?: Record<string, number | boolean> | null;
 }
 
 export interface OfferHistoryEntry {

@@ -22,6 +22,13 @@ supplier sites, plus a robots.txt policy (decision HU-032).
   servername and `Host` stay the real hostname.
 - `robots-parser` 3.0.1: mature, dependency-free robots.txt parser (RFC 9309 group matching).
 
+## Public-site indexing helpers
+
+- `sameHostRedirectsOnly` (per request): a redirect to another host is refused with
+  `REDIRECT_BLOCKED` before it is requested.
+- `parseRobotsRules(url, text)` / `ALLOW_ALL_ROBOTS`: per-URL decisions for the DentSupplyBot
+  group, its Crawl-delay and the declared `Sitemap:` lines.
+
 ## Test-only escape hatch
 
 `EGRESS_TEST_ALLOW_HOSTS` (`host:port,host`) is honored only when `NODE_ENV === 'test'`

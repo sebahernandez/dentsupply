@@ -7,6 +7,7 @@ import {
   Inject,
   Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -19,10 +20,12 @@ import {
 import { uuidSchema } from '../../identity/http/schemas.js';
 import { mapSourceErrors } from './source-errors.js';
 import {
+  publicUrlListSchema,
   recordEvidenceSchema,
   registerSourceSchema,
   sourceListQuerySchema,
   sourceReasonSchema,
+  type PublicUrlListBody,
   type RecordEvidenceBody,
   type RegisterSourceBody,
   type SourceListQuery,
@@ -91,6 +94,25 @@ export class PlatformSourcesController {
         }),
       ),
     };
+  }
+
+  /** The URLs the staff registered to be indexed instead of the sitemap. */
+  @Get(':sourceId/urls')
+  async urlList(@Param('sourceId', { schema: uuidSchema }) sourceId: string) {
+    return mapSourceErrors(() => this.sources.getUrlList(sourceId));
+  }
+
+  /** Replaces the list (https, exact domain of the source); audited. */
+  @Put(':sourceId/urls')
+  @HttpCode(HttpStatus.OK)
+  async replaceUrlList(
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+    @Param('sourceId', { schema: uuidSchema }) sourceId: string,
+    @Body({ schema: publicUrlListSchema }) body: PublicUrlListBody,
+  ) {
+    return mapSourceErrors(() =>
+      this.sources.setUrlList(identity.user.id, sourceId, body.urls),
+    );
   }
 
   @Post(':sourceId/pause')

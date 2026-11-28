@@ -174,6 +174,8 @@ export class PrismaCatalogRepository implements CatalogRepository {
         errors: finish.errors,
         errorCodes: finish.errorCodes,
         failureKind: finish.failureKind,
+        stopReason: finish.stopReason ?? null,
+        ...(finish.details ? { details: finish.details } : {}),
         ...finish.counts,
       },
     });

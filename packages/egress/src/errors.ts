@@ -7,6 +7,7 @@ export type EgressErrorCode =
   | 'DNS_FAILURE'
   | 'TOO_MANY_REDIRECTS'
   | 'REDIRECT_INVALID'
+  | 'REDIRECT_BLOCKED'
   | 'TIMEOUT'
   | 'NETWORK'
   | 'RESPONSE_TOO_LARGE';

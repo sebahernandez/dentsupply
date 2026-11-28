@@ -47,6 +47,12 @@ export interface EgressRequest {
    * raising RESPONSE_TOO_LARGE (used for robots.txt, where RFC 9309 allows it).
    */
   truncateAtMaxBytes?: boolean;
+  /**
+   * When true, a redirect to another host is refused (REDIRECT_BLOCKED)
+   * BEFORE it is requested. Public-site indexing uses it so that a site can
+   * never send the indexer to a host that is not the registered source.
+   */
+  sameHostRedirectsOnly?: boolean;
 }
 
 export interface EgressResponse {
@@ -446,6 +452,7 @@ export function createEgressClient(config: EgressClientConfig): EgressClient {
     }, req.timeoutMs ?? DEFAULT_OVERALL_TIMEOUT_MS);
 
     let current = parseHopUrl(req.url, 'INVALID_URL');
+    const initialHost = bareHostname(current);
     const redirects: string[] = [];
 
     try {
@@ -483,6 +490,12 @@ export function createEgressClient(config: EgressClientConfig): EgressClient {
             );
           }
           const next = parseHopUrl(location, 'REDIRECT_INVALID', current.href);
+          if (req.sameHostRedirectsOnly && bareHostname(next) !== initialHost) {
+            throw new EgressError(
+              'REDIRECT_BLOCKED',
+              'redirect to another host is not allowed',
+            );
+          }
           redirects.push(next.href);
           if (
             next.hostname !== current.hostname ||

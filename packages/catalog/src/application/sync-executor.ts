@@ -6,7 +6,9 @@ import {
   type ClassifiedFailure,
 } from '../domain/sync-errors.js';
 import {
+  ACCESS_BLOCKS_BEFORE_PAUSE,
   DEFAULT_PRODUCT_PATHS,
+  accessBlockNotBefore,
   evaluateSyncGate,
   publicRequestIntervalMs,
   readSyncPolicy,
@@ -142,6 +144,7 @@ export class SyncExecutor {
     );
     if (outcome.status === 'SKIPPED') return outcome;
     if (outcome.status !== 'FAILED') {
+      if (outcome.stop) await this.afterAccessStop(known, outcome);
       return { status: outcome.status, summary: outcome };
     }
     return this.afterFailure(known, outcome, attempt, maxAttempts);
@@ -170,12 +173,20 @@ export class SyncExecutor {
       orderBy: { startedAt: 'desc' },
       select: { startedAt: true },
     });
+    const pending =
+      source.kind === 'PUBLIC'
+        ? await prisma.source.findUnique({
+            where: { id: source.id },
+            select: { syncNotBefore: true },
+          })
+        : null;
     const gate = evaluateSyncGate({
       kind: source.kind,
       status: source.status,
       evidence,
       lastRunStartedAt: lastRun?.startedAt ?? null,
       attempt,
+      notBefore: pending?.syncNotBefore ?? null,
       now,
     });
     if (!gate.run) {
@@ -230,6 +241,51 @@ export class SyncExecutor {
         source.kind === 'PUBLIC' ? publicRequestIntervalMs(crawlDelayMs) : 0,
     });
     return { run: true, feed };
+  }
+
+  /**
+   * A public run the site stopped with an access control (HU-033). Its
+   * Retry-After defers the next run; two such runs in a row pause the source
+   * and warn the staff. A run that was not stopped (a success included) is
+   * what breaks the streak, so there is no counter to reset.
+   */
+  private async afterAccessStop(
+    source: SourceInfo,
+    summary: SyncRunSummary,
+  ): Promise<void> {
+    const { prisma, registry } = this.deps;
+    const run = await prisma.syncRun.findUnique({
+      where: { id: summary.runId },
+      select: { startedAt: true },
+    });
+    await prisma.source.update({
+      where: { id: source.id },
+      data: {
+        syncNotBefore: run
+          ? accessBlockNotBefore(
+              run.startedAt,
+              summary.stop?.retryAfterMs ?? null,
+            )
+          : null,
+      },
+    });
+    const recent = await prisma.syncRun.findMany({
+      where: { sourceId: source.id, scope: 'FULL' },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      take: ACCESS_BLOCKS_BEFORE_PAUSE,
+      select: { stopReason: true },
+    });
+    const repeated =
+      recent.length === ACCESS_BLOCKS_BEFORE_PAUSE &&
+      recent.every((r) => r.stopReason !== null);
+    if (!repeated) return;
+    const { changed } = await registry.systemTransition(source.id, {
+      to: 'PAUSED',
+      reason: 'ACCESS_CONTROL_REPEATED',
+      action: 'source.access_blocked_paused',
+      metadata: { runId: summary.runId, stopReason: summary.stop?.code },
+    });
+    if (changed) await this.notify(source.id, 'ACCESS_BLOCKED');
   }
 
   private async afterFailure(

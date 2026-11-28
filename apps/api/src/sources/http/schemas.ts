@@ -109,3 +109,21 @@ export const sourceListQuerySchema = z.object({
   supplierId: uuidSchema.optional(),
 });
 export type SourceListQuery = z.infer<typeof sourceListQuerySchema>;
+
+/**
+ * The staff's discovery list of a public source (HU-033). Each entry must be
+ * https and on the exact host of the source; the registry validates them and
+ * rejects the whole list when one is not.
+ */
+export const publicUrlListSchema = z.object({
+  urls: z
+    .array(
+      z
+        .string({ error: 'Cada URL debe ser texto' })
+        .trim()
+        .min(1, 'Una URL está vacía')
+        .max(2000, 'Una URL supera los 2000 caracteres'),
+    )
+    .max(5000, 'La lista no puede superar las 5.000 URLs'),
+});
+export type PublicUrlListBody = z.infer<typeof publicUrlListSchema>;

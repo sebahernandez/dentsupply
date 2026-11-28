@@ -458,6 +458,44 @@ describe('redirecciones', () => {
     expect(res.redirects).toHaveLength(3);
   });
 
+  it('con sameHostRedirectsOnly una redireccion a otro host se rechaza ANTES de solicitarla', async () => {
+    const other = await server((_req, res) => res.end('otro host'));
+    const s = await server((req, res) => {
+      if (req.url === '/mismo')
+        res.writeHead(302, { location: '/destino' }).end();
+      else if (req.url === '/destino') res.end('ok');
+      else res.writeHead(302, { location: `${other.origin}/x` }).end();
+    });
+    // 127.0.0.1 and localhost are different hosts that both resolve locally.
+    const c = createEgressClient({
+      userAgent: UA,
+      env: testEnv(`127.0.0.1:${s.port}`, `localhost:${other.port}`),
+    });
+    const same = await c.request({
+      url: `${s.origin}/mismo`,
+      sameHostRedirectsOnly: true,
+    });
+    expect(same.text()).toBe('ok');
+    const crossing = `http://localhost:${other.port}/x`;
+    const t = await server((_req, res) =>
+      res.writeHead(302, { location: crossing }).end(),
+    );
+    const c2 = createEgressClient({
+      userAgent: UA,
+      env: testEnv(`127.0.0.1:${t.port}`, `localhost:${other.port}`),
+    });
+    expect(
+      await codeOf(
+        c2.request({ url: `${t.origin}/a`, sameHostRedirectsOnly: true }),
+      ),
+    ).toBe('REDIRECT_BLOCKED');
+    expect(other.requests).toHaveLength(0);
+    // Without the option the redirect is followed (existing behaviour).
+    expect((await c2.request({ url: `${t.origin}/a` })).text()).toBe(
+      'otro host',
+    );
+  });
+
   it('una redireccion sin Location es REDIRECT_INVALID', async () => {
     const s = await server((_req, res) => {
       res.writeHead(302).end();

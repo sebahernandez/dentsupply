@@ -23,7 +23,8 @@
   "dependencies": {
     "@dentsupply/catalog": "workspace:*",
     "@dentsupply/db": "workspace:*",
-    "@dentsupply/egress": "workspace:*"
+    "@dentsupply/egress": "workspace:*",
+    "htmlparser2": "12.0.0"
   },
   "devDependencies": {
     "@dentsupply/tsconfig": "workspace:*",

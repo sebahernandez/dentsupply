@@ -40,7 +40,9 @@ import { IdentityCoreModule } from './identity-core.module.js';
         auth: createAuth({ config, prisma, notifier, audit }),
         // Webhook signatures are computed over the exact bytes received: keep
         // them on `req.rawBody` (HU-031).
-        bodyParser: { rawBody: true },
+        // The staff's URL list of a public source (HU-033) can reach 5,000
+        // URLs, about 400 KB: more than the 100 KB default, less than 1 MB.
+        bodyParser: { rawBody: true, json: { limit: '1mb' } },
       }),
     }),
   ],

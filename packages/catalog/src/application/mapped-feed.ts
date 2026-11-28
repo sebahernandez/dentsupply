@@ -43,6 +43,8 @@ export class MappedFeed implements PublicationFeed {
         return {
           itemErrors: [...mappingErrors, ...(rawReport?.itemErrors ?? [])],
           unreadablePages: rawReport?.unreadablePages ?? 0,
+          stop: rawReport?.stop ?? null,
+          details: rawReport?.details,
         };
       },
     };

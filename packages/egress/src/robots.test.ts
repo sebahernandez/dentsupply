@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { EgressClient, EgressRequest, EgressResponse } from './client.js';
 import { EgressError } from './errors.js';
 import { HostRateLimiter } from './rate-limiter.js';
-import { HttpRobotsPolicy, RobotsUnavailableError } from './robots.js';
+import {
+  ALLOW_ALL_ROBOTS,
+  HttpRobotsPolicy,
+  RobotsUnavailableError,
+  parseRobotsRules,
+} from './robots.js';
 
 function fakeResponse(
   status: number,
@@ -263,5 +268,62 @@ describe('Crawl-delay y limitador', () => {
     await limiter.wait('tienda.example', interval);
     await limiter.wait('tienda.example', interval);
     expect(sleeps).toEqual([5000]);
+  });
+});
+
+describe('parseRobotsRules (por URL)', () => {
+  const URL_ROBOTS = 'https://tienda.example/robots.txt';
+  const robots = `User-agent: *
+Disallow: /admin/
+Disallow: /carrito
+
+User-agent: DentSupplyBot
+Allow: /admin/publico/
+Disallow: /admin/
+Disallow: /privado/
+Crawl-delay: 3
+
+Sitemap: https://tienda.example/sitemap.xml
+Sitemap: https://tienda.example/otro.xml.gz
+`;
+
+  it('decide por URL para el User-Agent de DentSupply (su grupo, no el comodín)', () => {
+    const rules = parseRobotsRules(URL_ROBOTS, robots);
+    expect(rules.isAllowed('https://tienda.example/p/1')).toBe(true);
+    expect(rules.isAllowed('https://tienda.example/carrito')).toBe(true);
+    expect(rules.isAllowed('https://tienda.example/privado/x')).toBe(false);
+    expect(rules.isAllowed('https://tienda.example/admin/x')).toBe(false);
+    expect(rules.isAllowed('https://tienda.example/admin/publico/x')).toBe(
+      true,
+    );
+  });
+
+  it('entrega el Crawl-delay en ms y los sitemaps declarados en orden', () => {
+    const rules = parseRobotsRules(URL_ROBOTS, robots);
+    expect(rules.crawlDelayMs).toBe(3000);
+    expect(rules.sitemaps).toEqual([
+      'https://tienda.example/sitemap.xml',
+      'https://tienda.example/otro.xml.gz',
+    ]);
+  });
+
+  it('sin grupo propio rige el comodín; sin Crawl-delay es null', () => {
+    const rules = parseRobotsRules(URL_ROBOTS, 'User-agent: *\nDisallow: /x\n');
+    expect(rules.isAllowed('https://tienda.example/x/1')).toBe(false);
+    expect(rules.isAllowed('https://tienda.example/y')).toBe(true);
+    expect(rules.crawlDelayMs).toBeNull();
+  });
+
+  it('una URL de otro origen nunca está permitida', () => {
+    const rules = parseRobotsRules(URL_ROBOTS, 'User-agent: *\nAllow: /\n');
+    expect(rules.isAllowed('https://otro.example/p')).toBe(false);
+  });
+
+  it('un sitio sin robots.txt lo permite todo', () => {
+    expect(
+      ALLOW_ALL_ROBOTS.isAllowed('https://tienda.example/lo-que-sea'),
+    ).toBe(true);
+    expect(ALLOW_ALL_ROBOTS.crawlDelayMs).toBeNull();
+    expect(ALLOW_ALL_ROBOTS.sitemaps).toEqual([]);
   });
 });

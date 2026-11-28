@@ -37,6 +37,15 @@ const MESSAGES: Record<string, { status: HttpStatus; message: string }> = {
     status: HttpStatus.BAD_REQUEST,
     message: 'La fecha de verificación no puede ser futura.',
   },
+  INVALID_URL: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Todas las URLs deben ser https y estar en el dominio exacto de la fuente (sin credenciales ni puerto).',
+  },
+  TOO_MANY_URLS: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'La lista no puede superar las 5.000 URLs.',
+  },
   EVIDENCE_TOO_OLD: {
     status: HttpStatus.BAD_REQUEST,
     message:

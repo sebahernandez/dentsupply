@@ -23,8 +23,11 @@ export {
   type TestAllowEntry,
 } from './client.js';
 export {
+  ALLOW_ALL_ROBOTS,
   HttpRobotsPolicy,
   RobotsUnavailableError,
+  parseRobotsRules,
+  type RobotsRules,
   type HttpRobotsPolicyOptions,
   type RobotsDecision,
   type RobotsPolicy,
