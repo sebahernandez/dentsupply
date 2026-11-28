@@ -268,24 +268,48 @@ El sistema SHALL exigir que el titular confirme de forma explícita la lista com
 - **THEN** se vuelve a buscar sobre el catálogo actual para la misma versión, sin modificar sus ítems
 
 ### Requirement: HU-022 Historial
-El sistema SHALL cumplir: Recuperar borradores y versiones con aislamiento por propietario.
+El sistema SHALL permitir a cada titular recuperar sus listas en borrador y todas las versiones confirmadas de cada lista, y SHALL NOT exponerlas a ningún otro usuario.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Mis listas
+- **GIVEN** un profesional con listas en distintos estados
+- **WHEN** abre «Mis listas»
+- **THEN** ve todas sus listas ordenadas por última modificación, con nombre, estado, cantidad de ítems y número de versiones
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «historial»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Retomar un borrador
+- **GIVEN** una lista en borrador editada hace días
+- **WHEN** el titular la abre
+- **THEN** la encuentra exactamente como la dejó, con todos sus cambios guardados, porque los borradores no vencen
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Nombre de la lista
+- **GIVEN** una lista nueva
+- **WHEN** se crea
+- **THEN** recibe como nombre el del archivo o «Lista del <fecha>» si es texto pegado, y el titular puede renombrarla
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Nueva versión de una lista confirmada
+- **GIVEN** una lista confirmada
+- **WHEN** el titular elige crear una nueva versión
+- **THEN** se crea un borrador con los ítems de la última versión confirmada, que puede editar y confirmar según HU-020 y HU-021
+- **AND** la versión anterior sigue intacta, con sus resultados
+
+#### Scenario: Un solo borrador a la vez
+- **GIVEN** una lista con una nueva versión en borrador
+- **WHEN** el titular intenta crear otra
+- **THEN** se le lleva al borrador existente
+
+#### Scenario: Ver una versión anterior
+- **GIVEN** una lista con varias versiones confirmadas
+- **WHEN** el titular abre una versión anterior
+- **THEN** la ve en modo lectura con sus ítems, su fecha de confirmación y sus resultados de búsqueda
+
+#### Scenario: Eliminar una lista
+- **GIVEN** una lista con varias versiones
+- **WHEN** el titular la elimina
+- **THEN** se eliminan la lista, todas sus versiones y su archivo según HU-016; no se pueden eliminar versiones sueltas
+
+#### Scenario: Aislamiento por titular
+- **GIVEN** una lista de un profesional
+- **WHEN** otro usuario, incluido el ADMIN de su clínica, intenta listarla o abrir cualquiera de sus versiones
+- **THEN** la respuesta es 404, según HU-015, y no aparece en ningún listado ajeno
 
 ### Requirement: HU-023 Errores
 El sistema SHALL cumplir: Conservar archivo y trabajo recuperable ante fallo de OCR o IA; edición manual posible.
