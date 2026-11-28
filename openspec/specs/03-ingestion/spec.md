@@ -49,24 +49,47 @@ El sistema SHALL aceptar listas en XLSX, CSV, PDF, JPG, PNG, WEBP o texto pegado
 - **THEN** el backend lo rechaza
 
 ### Requirement: HU-017 Procesamiento
-El sistema SHALL cumplir: Procesar en cola asíncrona con estados, reintentos limitados e idempotencia.
+El sistema SHALL procesar cada carga como un trabajo asíncrono con estados visibles para su titular, con reintentos limitados, y SHALL producir el mismo resultado sin duplicar ítems aunque el trabajo se ejecute más de una vez.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Estados visibles
+- **GIVEN** una lista recién cargada
+- **WHEN** su titular consulta su estado
+- **THEN** ve UPLOADED, PROCESSING, READY_FOR_REVIEW o FAILED, con el progreso cuando está disponible, dentro de la plataforma y sin avisos por correo
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «procesamiento»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Procesamiento exitoso
+- **GIVEN** una carga en cola
+- **WHEN** se procesa sin errores
+- **THEN** la lista pasa a READY_FOR_REVIEW con todos los ítems extraídos, listos para revisar según HU-019 y HU-020
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Error transitorio
+- **GIVEN** un procesamiento que falla por un error transitorio del almacenamiento o del proveedor de extracción
+- **WHEN** el sistema lo procesa
+- **THEN** se reintenta con espera exponencial, hasta 3 intentos en total
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Reintentos agotados o error permanente
+- **GIVEN** un procesamiento que agotó sus intentos o tuvo un error permanente
+- **WHEN** termina
+- **THEN** la lista pasa a FAILED con un motivo comprensible, el archivo se conserva y el titular puede volver a procesarla o editarla a mano según HU-023
+
+#### Scenario: Idempotencia
+- **GIVEN** un trabajo de procesamiento que se ejecuta dos veces para la misma carga
+- **WHEN** ambos terminan
+- **THEN** la lista tiene un solo conjunto de ítems, sin duplicados
+
+#### Scenario: Un procesamiento a la vez
+- **GIVEN** una lista en PROCESSING
+- **WHEN** su titular pide procesarla de nuevo
+- **THEN** se rechaza hasta que termine el procesamiento en curso
+
+#### Scenario: Tiempo máximo
+- **GIVEN** un procesamiento que supera los 10 minutos
+- **WHEN** se cumple ese plazo
+- **THEN** se detiene y la lista pasa a FAILED, recuperable
+
+#### Scenario: Eliminada durante el procesamiento
+- **GIVEN** una lista en PROCESSING
+- **WHEN** su titular la elimina
+- **THEN** el procesamiento se cancela y no queda ningún ítem ni archivo
 
 ### Requirement: HU-018 Extracción
 El sistema SHALL cumplir: Usar parsers deterministas y multimodal para escaneos; preservar evidencia y no inventar atributos.
