@@ -13,11 +13,24 @@ export interface EvidenceView {
   }[];
 }
 
+/**
+ * Where the data of an offer comes from (HU-042). It is reliability
+ * information, never payment information: nothing here says whether the
+ * supplier is an associate, subscribed or external.
+ */
+export type DataOrigin = 'SUPPLIER_STORE' | 'PUBLIC_SITE';
+
 export interface OfferView {
   publicationId: string;
   title: string | null;
   supplierName: string;
   sourceName: string;
+  /**
+   * SUPPLIER_STORE: read from the supplier's own store through its
+   * authorized integration or an import file it supplied. PUBLIC_SITE: read
+   * from the public pages of its site. The ONLY source-derived label shown.
+   */
+  dataOrigin: DataOrigin;
   /** Null for "sin clasificar" publications. */
   level: OfferLevel | null;
   /** Only EXACT may be preselected (HU-004). */

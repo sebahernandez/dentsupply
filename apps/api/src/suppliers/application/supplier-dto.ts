@@ -174,24 +174,42 @@ export const toInvitationDto = (
   createdAt: row.createdAt,
 });
 
+/** The last finished run of a source, as the supplier may see it. */
+export interface LastSyncDto {
+  status: 'COMPLETED' | 'FAILED' | 'PARTIAL';
+  finishedAt: Date | null;
+  /** Access control that stopped a public run on purpose (HU-033). */
+  stopReason: string | null;
+  /** Error code of a failed run (a code, never a message or a secret). */
+  errorCode: string | null;
+}
+
 export interface SourceDto {
   id: string;
   name: string;
   kind: SourceKind;
   status: SourceStatus;
   isPrivateIntegration: boolean;
+  domain: string | null;
+  lastSync: LastSyncDto | null;
 }
 
-export const toSourceDto = (row: {
-  id: string;
-  name: string;
-  kind: SourceKind;
-  status: SourceStatus;
-  isPrivateIntegration: boolean;
-}): SourceDto => ({
+export const toSourceDto = (
+  row: {
+    id: string;
+    name: string;
+    kind: SourceKind;
+    status: SourceStatus;
+    isPrivateIntegration: boolean;
+    domain: string | null;
+  },
+  lastSync: LastSyncDto | null,
+): SourceDto => ({
   id: row.id,
   name: row.name,
   kind: row.kind,
   status: row.status,
   isPrivateIntegration: row.isPrivateIntegration,
+  domain: row.domain,
+  lastSync,
 });

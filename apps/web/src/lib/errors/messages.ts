@@ -40,6 +40,39 @@ export const ERROR_MESSAGES: Record<string, string> = {
   LAST_OWNER:
     'El proveedor debe conservar al menos un propietario (OWNER). Asigna ese rol a otro miembro primero.',
   REQUEST_NOT_PENDING: 'La solicitud ya no está pendiente.',
+  NOT_A_PRIVATE_INTEGRATION:
+    'Solo se pueden desconectar las integraciones privadas de tu tienda.',
+  INVALID_SHOP:
+    'Ingresa el dominio de tu tienda con el formato mitienda.myshopify.com.',
+  APP_NOT_CONFIGURED:
+    'La aplicación de Shopify de tu empresa aún no está configurada. Escríbenos para activarla.',
+  SHOP_ALREADY_CONNECTED: 'Esa tienda ya está conectada a otro proveedor.',
+  INVALID_STORE_URL:
+    'La dirección de tu tienda no es válida. Ingresa la dirección https de tu sitio, sin ruta (por ejemplo, https://mitienda.cl).',
+  STORE_UNREACHABLE:
+    'No pudimos conectar con tu tienda. Revisa la dirección e inténtalo de nuevo.',
+  STORE_REDIRECTS:
+    'Tu tienda redirige a otra dirección. Ingresa la dirección final de tu sitio.',
+  STORE_ALREADY_CONNECTED: 'Esa tienda ya está conectada a otro proveedor.',
+  PERIOD_OVERLAP:
+    'El período se superpone con otro período de suscripción del mismo proveedor.',
+  INVALID_PERIOD: 'La fecha de término debe ser posterior a la de inicio.',
+  SUPPLIER_NOT_ASSOCIATE: 'Solo los proveedores asociados tienen suscripción.',
+  INVALID_DOMAIN:
+    'El dominio debe ser una dirección https de un sitio (sin credenciales ni dirección IP).',
+  INVALID_INPUT: 'Los datos de la fuente no son válidos.',
+  DOMAIN_ALREADY_REGISTERED: 'Ya existe una fuente pública para ese dominio.',
+  NOT_PUBLIC_SOURCE:
+    'Solo las fuentes públicas necesitan evidencia de permiso.',
+  INVALID_STATE: 'La fuente no está en un estado que permita esta acción.',
+  EVIDENCE_REQUIRED:
+    'Una fuente pública solo se reanuda con evidencia de permiso vigente: registra primero la verificación.',
+  EVIDENCE_IN_FUTURE: 'La fecha de verificación no puede ser futura.',
+  EVIDENCE_TOO_OLD:
+    'La evidencia de términos de uso debe haberse verificado en los últimos 90 días.',
+  INVALID_URL:
+    'Todas las URLs deben ser https y estar en el dominio exacto de la fuente (sin credenciales ni puerto).',
+  TOO_MANY_URLS: 'La lista no puede superar las 5.000 URLs.',
   EMAIL_NOT_VERIFIED: 'Debes verificar tu correo antes de ingresar.',
   INVALID_CREDENTIALS: 'Email o contraseña incorrectos.',
   INVALID_LINK: 'El enlace no es válido o venció.',

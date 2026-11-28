@@ -12,6 +12,8 @@ export interface AppHeaderProps {
   minimal?: boolean;
   /** Staff only: the catalog review entry. */
   showCatalogReview?: boolean;
+  /** Staff only: the administration area (PLATFORM_ADMIN). */
+  showPlatform?: boolean;
   /** Decides which links are offered (the API still enforces the type). */
   accountType?: AccountType | null;
 }
@@ -37,12 +39,17 @@ export function AppHeader({
   onSignOut,
   minimal = false,
   showCatalogReview = false,
+  showPlatform = false,
   accountType = 'PROFESSIONAL',
 }: AppHeaderProps) {
   const base = accountType === 'SUPPLIER' ? SUPPLIER_LINKS : PROFESSIONAL_LINKS;
-  const links = showCatalogReview
-    ? [...base, { href: '/catalog-review', label: 'Revisión de catálogo' }]
-    : base;
+  const links = [
+    ...base,
+    ...(showCatalogReview
+      ? [{ href: '/catalog-review', label: 'Revisión de catálogo' }]
+      : []),
+    ...(showPlatform ? [{ href: '/platform', label: 'Administración' }] : []),
+  ];
   return (
     <header className="border-b">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">

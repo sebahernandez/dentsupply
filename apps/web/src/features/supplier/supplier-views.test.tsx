@@ -1,11 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { MySupplier, SupplierRequest } from '@/lib/api/types';
+import type { SupplierRequest } from '@/lib/api/types';
 import {
   SupplierRequestForm,
   SupplierRequestStatusView,
-  SupplierSummaryView,
   describeSubscription,
 } from './supplier-views';
 
@@ -113,24 +112,7 @@ describe('SupplierRequestStatusView', () => {
   });
 });
 
-describe('SupplierSummaryView', () => {
-  const supplier: MySupplier = {
-    id: 's1',
-    name: 'Dental Insumos SpA',
-    role: 'OWNER',
-    subscription: { state: 'NONE', validUntil: null, startsAt: null },
-  };
-
-  it('explains that the panel needs a subscription', () => {
-    render(<SupplierSummaryView supplier={supplier} />);
-    expect(
-      screen.getByText('Propietario', { exact: false }),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('subscription-state')).toHaveTextContent(
-      /Sin suscripción vigente: el panel y las integraciones se activarán/,
-    );
-  });
-
+describe('describeSubscription', () => {
   it('describes every subscription state', () => {
     expect(
       describeSubscription({

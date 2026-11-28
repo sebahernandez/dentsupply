@@ -95,7 +95,7 @@ export class ShopifyCallbackController {
       userId: identity.user.id,
       sessionId: identity.session.id,
     });
-    const target = new URL('/proveedor/integraciones', this.config.webOrigin);
+    const target = new URL('/supplier/integrations', this.config.webOrigin);
     target.searchParams.set(
       'shopify',
       landing.connected ? 'connected' : 'error',

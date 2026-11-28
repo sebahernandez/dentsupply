@@ -81,6 +81,7 @@ const landing = (location: string) => {
   const url = new URL(location);
   return {
     origin: url.origin,
+    path: url.pathname,
     shopify: url.searchParams.get('shopify'),
     code: url.searchParams.get('code'),
   };
@@ -102,6 +103,7 @@ describe('HU-031 Shopify: conexión', () => {
     const res = await callback(w.owner, started.callbackQuery()).expect(302);
     expect(landing(res.headers.location as string)).toEqual({
       origin: WEB_ORIGIN,
+      path: '/supplier/integrations',
       shopify: 'connected',
       code: null,
     });

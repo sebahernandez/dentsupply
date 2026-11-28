@@ -14,7 +14,7 @@ import type { SearchOffer } from '@/lib/api/types';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { ContactChannels } from './contact-channels';
 import { EvidenceSection } from './evidence-section';
-import { STALE_LABEL } from './labels';
+import { DATA_ORIGIN_LABELS, STALE_LABEL } from './labels';
 import { MatchLevelBadge } from './match-level-badge';
 
 export const NO_VERIFICATION_DATE = 'Sin fecha de verificación';
@@ -102,6 +102,11 @@ export function OfferCard({
         <Fact label="Despacho">{describeShipping(offer)}</Fact>
         <Fact label="Fuente">
           {offer.supplierName} · {offer.sourceName}
+        </Fact>
+        <Fact label="Origen del dato">
+          <span data-testid="data-origin">
+            {DATA_ORIGIN_LABELS[offer.dataOrigin]}
+          </span>
         </Fact>
         <Fact label="Última verificación">
           {offer.verifiedAt

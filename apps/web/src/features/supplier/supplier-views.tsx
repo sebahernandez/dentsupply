@@ -15,7 +15,6 @@ import { Badge } from '@/components/ui/badge';
 import { useFocusFirstError } from '@/hooks/use-focus-first-error';
 import { formatDate, formatDateTime } from '@/lib/format';
 import type {
-  MySupplier,
   SubscriptionSummary,
   SupplierPlatform,
   SupplierRequest,
@@ -241,32 +240,4 @@ export function describeSubscription(
     case 'NONE':
       return 'Sin suscripción vigente: el panel y las integraciones se activarán cuando el equipo registre tu suscripción.';
   }
-}
-
-export function SupplierSummaryView({ supplier }: { supplier: MySupplier }) {
-  return (
-    <SectionCard
-      title={supplier.name}
-      description={`Tu rol: ${SUPPLIER_ROLE_LABELS[supplier.role]}.`}
-      action={
-        <Badge
-          variant={
-            supplier.subscription.state === 'ACTIVE' ? 'secondary' : 'outline'
-          }
-        >
-          {supplier.subscription.state === 'ACTIVE'
-            ? 'Suscripción vigente'
-            : 'Sin suscripción vigente'}
-        </Badge>
-      }
-    >
-      <p className="text-sm" data-testid="subscription-state">
-        {describeSubscription(supplier.subscription)}
-      </p>
-      <p className="text-sm text-muted-foreground">
-        El panel completo del proveedor (integraciones y miembros) llegará
-        pronto. Por ahora puedes ver aquí el estado de tu proveedor.
-      </p>
-    </SectionCard>
-  );
 }

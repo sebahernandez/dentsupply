@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
+import { jsonBodyOutsideUrlList } from '../sources/http/body-limits.js';
 import { PRISMA } from '../database.module.js';
 import type { PrismaClient } from '@dentsupply/db';
 import { CredentialsService } from './application/credentials.service.js';
@@ -40,9 +41,10 @@ import { IdentityCoreModule } from './identity-core.module.js';
         auth: createAuth({ config, prisma, notifier, audit }),
         // Webhook signatures are computed over the exact bytes received: keep
         // them on `req.rawBody` (HU-031).
-        // The staff's URL list of a public source (HU-033) can reach 5,000
-        // URLs, about 400 KB: more than the 100 KB default, less than 1 MB.
-        bodyParser: { rawBody: true, json: { limit: '1mb' } },
+        // The default 100 KB limit applies everywhere, except the staff's URL
+        // list of a public source (HU-033, about 400 KB): that route is parsed
+        // by SourcesModule with its own limit.
+        bodyParser: { rawBody: true, json: { type: jsonBodyOutsideUrlList } },
       }),
     }),
   ],

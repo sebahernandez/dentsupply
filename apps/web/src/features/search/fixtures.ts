@@ -14,6 +14,7 @@ export function offer(overrides: Partial<SearchOffer> = {}): SearchOffer {
     title: 'Resina Ejemplo A2 jeringa 4 g',
     supplierName: 'Proveedor Ejemplo',
     sourceName: 'Archivo Ejemplo',
+    dataOrigin: 'SUPPLIER_STORE',
     level: 'EXACT',
     preselectable: true,
     evidence: {

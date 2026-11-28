@@ -227,3 +227,24 @@ describe('OfferCard detail and differences', () => {
     expect(screen.getByText('Sin clasificar')).toBeVisible();
   });
 });
+
+describe('OfferCard data origin (HU-042)', () => {
+  it('Sin distinción visual del pago: shows only where the data comes from', () => {
+    const { container, unmount } = renderOffer({
+      dataOrigin: 'SUPPLIER_STORE',
+    });
+    expect(screen.getByTestId('data-origin')).toHaveTextContent(
+      'Datos de la tienda del proveedor',
+    );
+    unmount();
+    const second = renderOffer({ dataOrigin: 'PUBLIC_SITE' });
+    expect(screen.getByTestId('data-origin')).toHaveTextContent(
+      'Datos públicos del sitio',
+    );
+    // Nothing about payment, subscription or who is an associate.
+    expect(second.container.textContent ?? '').not.toMatch(
+      /suscri|patrocin|destacad|pago|asociad|premium/i,
+    );
+    expect(container).toBeDefined();
+  });
+});

@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type {
+  Prisma,
   PrismaClient,
   SourceKind,
   SupplierPlatform,
@@ -20,6 +21,7 @@ import {
   toPeriodDto,
   toSourceDto,
   toSubscriptionDto,
+  type LastSyncDto,
   type MemberDto,
   type PeriodDto,
   type SourceDto,
@@ -153,8 +155,26 @@ export class SupplierPanelService {
   }
 
   async sources(supplierId: string): Promise<SourceDto[]> {
+    return this.sourcesWhere({ supplierId });
+  }
+
+  /**
+   * The private integrations that still hold credentials: what an OWNER or
+   * MANAGER may disconnect even without a subscription in force (HU-040).
+   */
+  async connectedIntegrations(supplierId: string): Promise<SourceDto[]> {
+    return this.sourcesWhere({
+      supplierId,
+      isPrivateIntegration: true,
+      credential: { isNot: null },
+    });
+  }
+
+  private async sourcesWhere(
+    where: Prisma.SourceWhereInput,
+  ): Promise<SourceDto[]> {
     const rows = await this.prisma.source.findMany({
-      where: { supplierId },
+      where,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
@@ -162,9 +182,41 @@ export class SupplierPanelService {
         kind: true,
         status: true,
         isPrivateIntegration: true,
+        domain: true,
       },
     });
-    return rows.map(toSourceDto);
+    if (rows.length === 0) return [];
+    // The latest FINISHED run of each source (a RUNNING one proves nothing).
+    const runs = await this.prisma.syncRun.findMany({
+      where: {
+        sourceId: { in: rows.map((row) => row.id) },
+        status: { not: 'RUNNING' },
+      },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      distinct: ['sourceId'],
+      select: {
+        sourceId: true,
+        status: true,
+        finishedAt: true,
+        stopReason: true,
+        errorCode: true,
+      },
+    });
+    const bySource = new Map(runs.map((run) => [run.sourceId, run]));
+    return rows.map((row) => {
+      const run = bySource.get(row.id);
+      return toSourceDto(
+        row,
+        run
+          ? {
+              status: run.status as LastSyncDto['status'],
+              finishedAt: run.finishedAt,
+              stopReason: run.stopReason,
+              errorCode: run.errorCode,
+            }
+          : null,
+      );
+    });
   }
 
   /**

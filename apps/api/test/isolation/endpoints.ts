@@ -419,6 +419,12 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     path: (ids) => `/suppliers/${ids.supplierId}/sources`,
   },
   {
+    route: 'GET /suppliers/:supplierId/integrations/connected',
+    kind: 'supplier-tenant',
+    readableByOwner: true,
+    path: (ids) => `/suppliers/${ids.supplierId}/integrations/connected`,
+  },
+  {
     route: 'POST /suppliers/:supplierId/sources/:sourceId/disconnect',
     kind: 'supplier-tenant',
     path: (ids) =>

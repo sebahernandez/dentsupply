@@ -74,6 +74,10 @@ function ShellHeader() {
         capabilities.status === 'ready' &&
         capabilities.capabilities.catalogReview
       }
+      showPlatform={
+        capabilities.status === 'ready' &&
+        capabilities.capabilities.platformAdmin
+      }
     />
   );
 }

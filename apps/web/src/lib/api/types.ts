@@ -356,11 +356,18 @@ export interface SearchEvidence {
   }[];
 }
 
+export type DataOrigin = 'SUPPLIER_STORE' | 'PUBLIC_SITE';
+
 export interface SearchOffer {
   publicationId: string;
   title: string | null;
   supplierName: string;
   sourceName: string;
+  /**
+   * Where the data was read from (HU-042): the only source-derived label.
+   * Never who the supplier is or whether it pays.
+   */
+  dataOrigin: DataOrigin;
   /** Null for "sin clasificar" publications. */
   level: SearchLevel | null;
   preselectable: boolean;
@@ -479,4 +486,162 @@ export interface HistoryPage {
   page: number;
   pageSize: number;
   total: number;
+}
+
+// --- Supplier panel (HU-040, HU-041). Mirrors apps/api/src/suppliers. --------
+
+export type SourceKind = 'SHOPIFY' | 'WOOCOMMERCE' | 'PUBLIC' | 'FILE_IMPORT';
+export type SourceStatus =
+  'PENDING_VERIFICATION' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REVOKED';
+
+export interface SupplierSource {
+  id: string;
+  name: string;
+  kind: SourceKind;
+  status: SourceStatus;
+  isPrivateIntegration: boolean;
+  domain: string | null;
+  lastSync: {
+    status: 'COMPLETED' | 'FAILED' | 'PARTIAL';
+    finishedAt: string | null;
+    stopReason: string | null;
+    errorCode: string | null;
+  } | null;
+}
+
+export interface SupplierMember {
+  /** Membership id (not the user id). */
+  id: string;
+  name: string;
+  email: string;
+  role: SupplierRole;
+  joinedAt: string;
+}
+
+export type SupplierInvitationStatus =
+  'PENDING' | 'REJECTED' | 'REVOKED' | 'EXPIRED' | 'ACCEPTED';
+
+export interface SupplierInvitation {
+  id: string;
+  email: string;
+  role: SupplierRole;
+  status: SupplierInvitationStatus;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface SubscriptionPeriod {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  paymentReference: string;
+  createdAt: string;
+}
+
+export interface SupplierOverview {
+  supplier: {
+    id: string;
+    name: string;
+    rut: string | null;
+    website: string | null;
+    platform: SupplierPlatform | null;
+  };
+  role: SupplierRole;
+  subscription: SubscriptionSummary;
+  /** Only for the OWNER. */
+  members: SupplierMember[] | null;
+  sources: SupplierSource[];
+}
+
+export interface DisconnectResult {
+  source: { id: string; status: 'REVOKED' };
+  credentialsDeleted: boolean;
+  revocation: { instructionsKey: string; instructions: string };
+}
+
+export interface ConnectStarted {
+  authorizationUrl: string;
+  expiresAt: string;
+}
+
+// --- Platform admin (HU-030, HU-039, HU-040). ------------------------------
+
+export interface StaffSupplierRequest extends SupplierRequest {
+  requester: { id: string; name: string; email: string };
+  decisionNote: string | null;
+  supplierId: string | null;
+}
+
+export interface StaffSupplier {
+  id: string;
+  name: string;
+  rut: string | null;
+  kind: 'ASSOCIATE' | 'EXTERNAL';
+  subscription: SubscriptionSummary;
+}
+
+export interface SubscriptionHistory {
+  subscription: SubscriptionSummary;
+  periods: SubscriptionPeriod[];
+}
+
+export interface ShopifyAppStatus {
+  app:
+    | { configured: false }
+    | { configured: true; clientId: string; updatedAt: string };
+}
+
+export interface StaffSource {
+  id: string;
+  supplier: { id: string; name: string };
+  name: string;
+  kind: SourceKind;
+  isPrivateIntegration: boolean;
+  status: SourceStatus;
+  statusReason: string | null;
+  statusChangedAt: string | null;
+  domain: string | null;
+  createdAt: string;
+}
+
+export type PermissionBasis = 'WRITTEN_PERMISSION' | 'TERMS_AND_ROBOTS';
+
+export interface SourceRun {
+  id: string;
+  status: string;
+  attempt: number;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  created: number;
+  updated: number;
+  unchanged: number;
+  invalid: number;
+  errors: number;
+  errorCodes: Record<string, number>;
+  errorCode: string | null;
+  failureKind: string | null;
+  stopReason: string | null;
+}
+
+export interface StaffSourceDetail extends StaffSource {
+  evidence: {
+    id: string;
+    basis: PermissionBasis;
+    reference: string;
+    verifiedAt: string;
+    verifiedBy: { id: string; name: string } | null;
+  }[];
+  evidenceExpiresAt: string | null;
+  recentRuns: SourceRun[];
+  hasCredential: boolean;
+  urlListCount: number | null;
+  syncNotBefore: string | null;
+}
+
+export interface RegisterSourceInput {
+  supplierId: string;
+  name: string;
+  kind: SourceKind;
+  domain: string;
 }

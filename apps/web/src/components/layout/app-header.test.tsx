@@ -59,4 +59,15 @@ describe('AppHeader', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Historial' })).toBeInTheDocument();
   });
+
+  it('Administración: only offered to platform admins', () => {
+    const { rerender } = render(<AppHeader {...props} />);
+    expect(
+      screen.queryByRole('link', { name: 'Administración' }),
+    ).not.toBeInTheDocument();
+    rerender(<AppHeader {...props} showPlatform />);
+    expect(
+      screen.getByRole('link', { name: 'Administración' }),
+    ).toHaveAttribute('href', '/platform');
+  });
 });

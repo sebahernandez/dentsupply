@@ -56,3 +56,14 @@ export function describeUserAgent(userAgent: string | null): string {
   if (browser && system) return `${browser} en ${system}`;
   return browser ?? system ?? 'Dispositivo desconocido';
 }
+
+const santiagoDateTime = new Intl.DateTimeFormat('es-CL', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'America/Santiago',
+});
+
+/** Date and time in America/Santiago, the zone of subscription periods. */
+export function formatSantiago(iso: string): string {
+  return santiagoDateTime.format(new Date(iso));
+}

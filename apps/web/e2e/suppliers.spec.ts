@@ -9,6 +9,7 @@ import {
   signedInUser,
   waitForMail,
 } from './support/app';
+import { uniqueRut } from './support/rut';
 import {
   accountTypeOf,
   approveSupplierRequest,
@@ -47,20 +48,6 @@ async function fillRequest(
   await page
     .getByLabel('Plataforma de tu tienda')
     .selectOption({ label: 'Shopify' });
-}
-
-/** A valid company RUT that is unique per call (módulo 11). */
-function uniqueRut(): string {
-  const body = String(70_000_000 + Math.floor(Math.random() * 9_000_000));
-  let sum = 0;
-  let weight = 2;
-  for (let i = body.length - 1; i >= 0; i -= 1) {
-    sum += Number(body[i]) * weight;
-    weight = weight === 7 ? 2 : weight + 1;
-  }
-  const rest = 11 - (sum % 11);
-  const digit = rest === 11 ? '0' : rest === 10 ? 'K' : String(rest);
-  return `${body}-${digit}`;
 }
 
 test.describe('HU-007 tipo de cuenta en el registro', () => {
@@ -344,7 +331,9 @@ test.describe('HU-038 solicitud de proveedor', () => {
     await approveSupplierRequest(user.email, false);
     await page.reload();
     await expect(page.getByText('Dental Insumos SpA').first()).toBeVisible();
-    await expect(page.getByText('Tu rol: Propietario.')).toBeVisible();
+    await expect(
+      page.getByText('Dental Insumos SpA · Propietario'),
+    ).toBeVisible();
     await expect(page.getByTestId('subscription-state')).toContainText(
       'Sin suscripción vigente: el panel y las integraciones se activarán',
     );

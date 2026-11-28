@@ -1,4 +1,10 @@
-import { Module } from '@nestjs/common';
+import {
+  Module,
+  RequestMethod,
+  type MiddlewareConsumer,
+  type NestModule,
+} from '@nestjs/common';
+import express from 'express';
 import type { PrismaClient } from '@dentsupply/db';
 import {
   PlatformRoles,
@@ -10,6 +16,7 @@ import { CLOCK, type Clock } from '../clinics/application/ports/clock.port.js';
 import { SystemClock } from '../clinics/infrastructure/system-clock.js';
 import { PRISMA } from '../database.module.js';
 import { IdentityCoreModule } from '../identity/identity-core.module.js';
+import { URL_LIST_BODY_LIMIT, URL_LIST_ROUTE } from './http/body-limits.js';
 import { PlatformSourcesController } from './http/platform-sources.controller.js';
 
 /**
@@ -44,4 +51,15 @@ import { PlatformSourcesController } from './http/platform-sources.controller.js
     },
   ],
 })
-export class SourcesModule {}
+export class SourcesModule implements NestModule {
+  /**
+   * The only route allowed a body above the default 100 KB: the staff's URL
+   * list (up to 5,000 URLs). The global parser skips it (see
+   * `jsonBodyOutsideUrlList`), so no other route ever gets the larger limit.
+   */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer
+      .apply(express.json({ limit: URL_LIST_BODY_LIMIT }))
+      .forRoutes({ path: URL_LIST_ROUTE, method: RequestMethod.PUT });
+  }
+}

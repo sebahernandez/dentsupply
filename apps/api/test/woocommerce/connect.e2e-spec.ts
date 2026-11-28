@@ -90,6 +90,7 @@ const landing = (location: string) => {
   const url = new URL(location);
   return {
     origin: url.origin,
+    path: url.pathname,
     woocommerce: url.searchParams.get('woocommerce'),
     code: url.searchParams.get('code'),
     message: url.searchParams.get('message'),
@@ -228,6 +229,7 @@ describe('HU-032 WooCommerce: conexión', () => {
     }).expect(302);
     expect(landing(res.headers.location as string)).toEqual({
       origin: WEB_ORIGIN,
+      path: '/supplier/integrations',
       woocommerce: 'connected',
       code: null,
       message: null,

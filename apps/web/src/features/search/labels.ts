@@ -1,4 +1,8 @@
-import type { ContactChannelKind, SearchLevel } from '@/lib/api/types';
+import type {
+  ContactChannelKind,
+  DataOrigin,
+  SearchLevel,
+} from '@/lib/api/types';
 import { fieldLabel } from '@/features/catalog-review/labels';
 
 export interface LevelCopy {
@@ -33,6 +37,15 @@ export const UNCLASSIFIED_COPY: LevelCopy = {
 
 export const ALTERNATIVES_WARNING =
   'Estas alternativas son de la misma categoría funcional, pero no son un equivalente clínico del producto buscado. Evalúalas como profesional antes de usarlas.';
+
+/**
+ * Origin of the data of an offer (HU-042): reliability information only.
+ * Nothing in the app says which suppliers pay or subscribe.
+ */
+export const DATA_ORIGIN_LABELS: Record<DataOrigin, string> = {
+  SUPPLIER_STORE: 'Datos de la tienda del proveedor',
+  PUBLIC_SITE: 'Datos públicos del sitio',
+};
 
 export const STALE_LABEL = 'Desactualizado';
 

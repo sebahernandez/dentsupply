@@ -1,6 +1,23 @@
 import { apiRequest, type RequestOptions } from './client';
 import type {
   AccountType,
+  ConnectStarted,
+  DisconnectResult,
+  PermissionBasis,
+  RegisterSourceInput,
+  ShopifyAppStatus,
+  StaffSource,
+  StaffSourceDetail,
+  StaffSupplier,
+  StaffSupplierRequest,
+  SubscriptionHistory,
+  SubscriptionPeriod,
+  SubscriptionSummary,
+  SupplierInvitation,
+  SupplierMember,
+  SupplierOverview,
+  SupplierSource,
+  SupplierRequestStatus,
   Capabilities,
   Clinic,
   ClinicRole,
@@ -254,4 +271,160 @@ export const api = {
     apiRequest<void>(`/search/history/${entryId}`, { method: 'DELETE' }),
   deleteHistory: () =>
     apiRequest<void>('/search/history', { method: 'DELETE' }),
+
+  // Supplier panel (HU-040, HU-041)
+  supplierOverview: (supplierId: string, opts?: Opts) =>
+    apiRequest<SupplierOverview>(`/suppliers/${supplierId}/overview`, opts),
+  supplierSubscription: (supplierId: string, opts?: Opts) =>
+    apiRequest<{
+      subscription: SubscriptionSummary;
+      periods: SubscriptionPeriod[] | null;
+    }>(`/suppliers/${supplierId}/subscription`, opts),
+  supplierSources: (supplierId: string, opts?: Opts) =>
+    apiRequest<{ sources: SupplierSource[] }>(
+      `/suppliers/${supplierId}/sources`,
+      opts,
+    ),
+  connectedIntegrations: (supplierId: string, opts?: Opts) =>
+    apiRequest<{ sources: SupplierSource[] }>(
+      `/suppliers/${supplierId}/integrations/connected`,
+      opts,
+    ),
+  connectShopify: (supplierId: string, shop: string) =>
+    post<ConnectStarted>(
+      `/suppliers/${supplierId}/integrations/shopify/connect`,
+      {
+        shop,
+      },
+    ),
+  connectWooCommerce: (supplierId: string, storeUrl: string) =>
+    post<ConnectStarted>(
+      `/suppliers/${supplierId}/integrations/woocommerce/connect`,
+      { storeUrl },
+    ),
+  disconnectSource: (supplierId: string, sourceId: string) =>
+    post<DisconnectResult>(
+      `/suppliers/${supplierId}/sources/${sourceId}/disconnect`,
+    ),
+  supplierMembers: (supplierId: string, opts?: Opts) =>
+    apiRequest<{ members: SupplierMember[] }>(
+      `/suppliers/${supplierId}/members`,
+      opts,
+    ),
+  changeSupplierMemberRole: (
+    supplierId: string,
+    memberId: string,
+    role: SupplierRole,
+  ) =>
+    apiRequest<{ member: SupplierMember }>(
+      `/suppliers/${supplierId}/members/${memberId}`,
+      { method: 'PATCH', body: { role } },
+    ),
+  removeSupplierMember: (supplierId: string, memberId: string) =>
+    apiRequest<void>(`/suppliers/${supplierId}/members/${memberId}`, {
+      method: 'DELETE',
+    }),
+  leaveSupplier: (supplierId: string) =>
+    post<void>(`/suppliers/${supplierId}/leave`),
+  supplierInvitations: (supplierId: string, opts?: Opts) =>
+    apiRequest<{ invitations: SupplierInvitation[] }>(
+      `/suppliers/${supplierId}/invitations`,
+      opts,
+    ),
+  inviteToSupplier: (
+    supplierId: string,
+    input: { email: string; role: SupplierRole },
+  ) =>
+    post<{ invitation: SupplierInvitation }>(
+      `/suppliers/${supplierId}/invitations`,
+      input,
+    ),
+  resendSupplierInvitation: (supplierId: string, invitationId: string) =>
+    post<{ invitation: SupplierInvitation }>(
+      `/suppliers/${supplierId}/invitations/${invitationId}/resend`,
+    ),
+  revokeSupplierInvitation: (supplierId: string, invitationId: string) =>
+    post<void>(`/suppliers/${supplierId}/invitations/${invitationId}/revoke`),
+
+  // Platform admin (HU-030, HU-039, HU-040). PLATFORM_ADMIN only; a 404 for
+  // everyone else.
+  staffSupplierRequests: (status: SupplierRequestStatus, opts?: Opts) =>
+    apiRequest<{ requests: StaffSupplierRequest[] }>(
+      `/platform/supplier-requests?status=${status}`,
+      opts,
+    ),
+  approveSupplierRequest: (requestId: string, note?: string) =>
+    post<{ request: StaffSupplierRequest }>(
+      `/platform/supplier-requests/${requestId}/approve`,
+      note ? { note } : {},
+    ),
+  rejectSupplierRequest: (requestId: string, reason: string) =>
+    post<{ request: StaffSupplierRequest }>(
+      `/platform/supplier-requests/${requestId}/reject`,
+      { reason },
+    ),
+  staffSuppliers: (opts?: Opts) =>
+    apiRequest<{ suppliers: StaffSupplier[] }>('/platform/suppliers', opts),
+  staffSubscription: (supplierId: string, opts?: Opts) =>
+    apiRequest<SubscriptionHistory>(
+      `/platform/suppliers/${supplierId}/subscription`,
+      opts,
+    ),
+  registerSubscriptionPeriod: (
+    supplierId: string,
+    input: { startsAt: string; endsAt: string; paymentReference: string },
+  ) =>
+    post<{ period: SubscriptionPeriod; subscription: SubscriptionSummary }>(
+      `/platform/suppliers/${supplierId}/subscription-periods`,
+      input,
+    ),
+  shopifyAppStatus: (supplierId: string, opts?: Opts) =>
+    apiRequest<ShopifyAppStatus>(
+      `/platform/suppliers/${supplierId}/shopify-app`,
+      opts,
+    ),
+  saveShopifyApp: (
+    supplierId: string,
+    input: { clientId: string; clientSecret: string },
+  ) =>
+    apiRequest<ShopifyAppStatus>(
+      `/platform/suppliers/${supplierId}/shopify-app`,
+      { method: 'PUT', body: input },
+    ),
+  staffSources: (supplierId?: string, opts?: Opts) =>
+    apiRequest<{ sources: StaffSource[] }>(
+      `/platform/sources${supplierId ? `?supplierId=${supplierId}` : ''}`,
+      opts,
+    ),
+  staffSource: (sourceId: string, opts?: Opts) =>
+    apiRequest<{ source: StaffSourceDetail }>(
+      `/platform/sources/${sourceId}`,
+      opts,
+    ),
+  registerSource: (input: RegisterSourceInput) =>
+    post<{ source: StaffSourceDetail }>('/platform/sources', input),
+  activateSource: (
+    sourceId: string,
+    input: { basis: PermissionBasis; reference: string; verifiedAt?: string },
+  ) =>
+    post<{ source: StaffSourceDetail }>(
+      `/platform/sources/${sourceId}/activate`,
+      input,
+    ),
+  pauseSource: (sourceId: string, reason: string) =>
+    post<{ source: StaffSourceDetail }>(`/platform/sources/${sourceId}/pause`, {
+      reason,
+    }),
+  resumeSource: (sourceId: string, reason: string) =>
+    post<{ source: StaffSourceDetail }>(
+      `/platform/sources/${sourceId}/resume`,
+      { reason },
+    ),
+  sourceUrls: (sourceId: string, opts?: Opts) =>
+    apiRequest<{ urls: string[] }>(`/platform/sources/${sourceId}/urls`, opts),
+  replaceSourceUrls: (sourceId: string, urls: string[]) =>
+    apiRequest<{ urls: string[] }>(`/platform/sources/${sourceId}/urls`, {
+      method: 'PUT',
+      body: { urls },
+    }),
 };

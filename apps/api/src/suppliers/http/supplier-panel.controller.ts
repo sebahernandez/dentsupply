@@ -68,6 +68,24 @@ export class SupplierPanelController {
     return { sources: await this.panel.sources(membership.supplierId) };
   }
 
+  /**
+   * The integrations that can be disconnected: it works without a subscription
+   * in force (the list behind `sources` is gated), so a supplier whose
+   * subscription ended can still find and revoke what it connected.
+   */
+  @Get('integrations/connected')
+  @SupplierAccess({
+    permission: 'integrations.disconnect',
+    requireSubscription: false,
+  })
+  async connectedIntegrations(
+    @CurrentSupplierMembership() membership: SupplierMembershipContext,
+  ) {
+    return {
+      sources: await this.panel.connectedIntegrations(membership.supplierId),
+    };
+  }
+
   @Post('sources/:sourceId/disconnect')
   // Works without a subscription in force: revoking credentials is never blocked.
   @SupplierAccess({

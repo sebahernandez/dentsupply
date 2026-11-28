@@ -23,6 +23,11 @@ import {
   toContactLink,
 } from '../domain/contact.js';
 import {
+  dataOriginOf,
+  packKeyOf,
+  pickOneOfferPerSupplier,
+} from '../domain/offer-selection.js';
+import {
   normalizeQuery,
   type NormalizedQuery,
   type SearchFilters,
@@ -50,7 +55,9 @@ const MAX_ALTERNATIVES = 10;
 const PUBLICATION_INCLUDE = {
   offer: true,
   supplier: { select: { id: true, name: true } },
-  source: { select: { id: true, name: true, isPrivateIntegration: true } },
+  source: {
+    select: { id: true, name: true, kind: true, isPrivateIntegration: true },
+  },
   matchLinks: {
     where: { validTo: null },
     select: { variantId: true, level: true, evidence: true },
@@ -215,6 +222,20 @@ export class SearchEngine {
     ): OfferView =>
       this.offerView(pub, level, extra, runs.get(pub.sourceId), channels, now);
 
+    const factsOf = (
+      pub: LoadedPublication,
+      view: OfferView,
+      exact: boolean,
+    ) => ({
+      supplierId: pub.supplierId,
+      sourceId: pub.sourceId,
+      packKey: packKeyOf(view.pack),
+      verifiedAt: view.verifiedAt === null ? null : new Date(view.verifiedAt),
+      stockConfirmed: view.stock.state === 'CONFIRMED',
+      exact,
+      publicationId: pub.id,
+    });
+
     const variantById = new Map(variants.map((v) => [v.id, v]));
     const results: ResultView[] = [];
     for (const candidate of slice.items) {
@@ -224,13 +245,35 @@ export class SearchEngine {
         const defs = attributeDefs(variant.product.category.attributes);
         const labelOf = (key: string) =>
           defs.find((d) => d.key === key)?.label ?? key;
-        const offers = variantPubs
-          .flatMap((pub) => {
-            const link = pub.matchLinks.find(
-              (l) => l.variantId === variant.id && l.level !== null,
-            );
-            return link ? [{ pub, link }] : [];
-          })
+        const linked = variantPubs.flatMap((pub) => {
+          const link = pub.matchLinks.find(
+            (l) => l.variantId === variant.id && l.level !== null,
+          );
+          return link
+            ? [
+                {
+                  pub,
+                  link,
+                  view: offerOf(pub, link.level as OfferLevel, {
+                    evidence: evidenceOf(link.evidence),
+                    differences:
+                      link.level === 'POSSIBLE'
+                        ? unconfirmedKeys(link.evidence).map((key) => ({
+                            key,
+                            label: labelOf(key),
+                          }))
+                        : [],
+                  }),
+                },
+              ]
+            : [];
+        });
+        // HU-042: one offer per supplier and pack when several sources of
+        // the supplier brought it. Totals and pages count variants, so this never changes
+        // them.
+        const offers = pickOneOfferPerSupplier(linked, ({ pub, link, view }) =>
+          factsOf(pub, view, link.level === 'EXACT'),
+        )
           .sort(
             (a, b) =>
               Number(b.link.level === 'EXACT') -
@@ -238,18 +281,7 @@ export class SearchEngine {
               (a.pub.title ?? '').localeCompare(b.pub.title ?? '') ||
               a.pub.id.localeCompare(b.pub.id),
           )
-          .map(({ pub, link }) =>
-            offerOf(pub, link.level as OfferLevel, {
-              evidence: evidenceOf(link.evidence),
-              differences:
-                link.level === 'POSSIBLE'
-                  ? unconfirmedKeys(link.evidence).map((key) => ({
-                      key,
-                      label: labelOf(key),
-                    }))
-                  : [],
-            }),
-          );
+          .map(({ view }) => view);
         results.push({
           kind: 'VARIANT',
           id: variant.id,
@@ -299,26 +331,32 @@ export class SearchEngine {
         category: entry.category,
         attributes: this.attributeViews(entry.variant.attributes, defs),
         alternativeTo,
-        offers: entry.publications.flatMap(({ publicationId }) => {
-          const pub = pubById.get(publicationId);
-          return pub
-            ? [
-                offerOf(pub, 'ALTERNATIVE', {
-                  evidence: {
-                    rule: 'SAME_CATEGORY',
-                    matchedFields: [
-                      {
-                        field: 'category',
-                        publicationValue: entry.category.name,
-                        variantValue: entry.category.name,
+        offers: pickOneOfferPerSupplier(
+          entry.publications.flatMap(({ publicationId }) => {
+            const pub = pubById.get(publicationId);
+            return pub
+              ? [
+                  {
+                    pub,
+                    view: offerOf(pub, 'ALTERNATIVE', {
+                      evidence: {
+                        rule: 'SAME_CATEGORY',
+                        matchedFields: [
+                          {
+                            field: 'category',
+                            publicationValue: entry.category.name,
+                            variantValue: entry.category.name,
+                          },
+                        ],
                       },
-                    ],
+                      differences: [],
+                    }),
                   },
-                  differences: [],
-                }),
-              ]
-            : [];
-        }),
+                ]
+              : [];
+          }),
+          ({ pub, view }) => factsOf(pub, view, false),
+        ).map(({ view }) => view),
       }),
     );
 
@@ -553,6 +591,7 @@ export class SearchEngine {
       title: pub.title,
       supplierName: pub.supplier.name,
       sourceName: pub.source.name,
+      dataOrigin: dataOriginOf(pub.source.kind),
       level,
       preselectable: level === 'EXACT',
       evidence: extra.evidence,
