@@ -383,21 +383,45 @@ El sistema SHALL abrir el borrador en WhatsApp o en el correo del usuario solo p
 - **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-050 Historial
-El sistema SHALL cumplir: Guardar snapshot de ofertas y resultados; acceso privado; recálculo genera nueva ejecución.
+El sistema SHALL conservar cada ejecución como una copia fija y privada de las ofertas que participaron y de sus resultados, listarla en el historial de la lista y permitir borrarla con su selección y sus borradores.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Copia fija de lo que participó
+- **GIVEN** una ejecución recién creada
+- **WHEN** se consulta
+- **THEN** cada ítem muestra las ofertas que participaron con precio, moneda, IVA, envase, stock, fecha de verificación, proveedor y nivel tal como se usaron
+- **AND** de las que no participaron muestra cuántas hubo y el motivo, sin copiarlas completas
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «historial»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: No cambia con el tiempo
+- **GIVEN** una ejecución guardada
+- **WHEN** luego se actualiza la búsqueda de la versión, se revoca una aprobación, se corrige una asociación del catálogo o cambia un precio
+- **THEN** la ejecución muestra exactamente los mismos datos y resultados que al crearse
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Listado del historial
+- **GIVEN** una lista con tres ejecuciones de dos versiones
+- **WHEN** el titular abre su historial de comparaciones
+- **THEN** ve las tres de la más nueva a la más antigua, cada una con fecha, número de versión, ítems cubiertos, total y cantidad de proveedores de cada estrategia, y si tiene selección y cuántos borradores
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Volver a comparar crea una ejecución nueva
+- **GIVEN** una ejecución con selección y borradores
+- **WHEN** el titular compara otra vez la misma versión
+- **THEN** se crea una ejecución nueva sin selección y la anterior conserva su selección y sus borradores
+
+#### Scenario: Borrar una ejecución
+- **GIVEN** una ejecución con selección y borradores
+- **WHEN** el titular la borra y confirma
+- **THEN** se eliminan la ejecución, su selección y sus borradores, y las demás ejecuciones no cambian
+
+#### Scenario: Borrar la lista
+- **GIVEN** una lista con ejecuciones
+- **WHEN** el titular borra la lista
+- **THEN** se eliminan todas sus ejecuciones con sus selecciones y borradores
+
+#### Scenario: Sin vencimiento automático
+- **GIVEN** una ejecución antigua
+- **WHEN** pasa el tiempo sin que el titular la borre
+- **THEN** se conserva mientras la política de retención siga abierta
+
+#### Scenario: Recurso ajeno
+- **GIVEN** las ejecuciones de otro profesional, incluso de la misma clínica y aunque quien consulta sea ADMIN
+- **WHEN** intenta listarlas, verlas o borrarlas
+- **THEN** recibe el mismo 404 que ante una lista inexistente
