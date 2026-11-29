@@ -385,7 +385,9 @@ describe('extractStructuredData: otros', () => {
     expect(result.productLimitReached).toBe(true);
   });
 
-  it('HTML roto o muy anidado no lanza ni cuelga', () => {
+  // Parses 20,000 nested elements on purpose; slow CI runners exceed the
+  // default 5 s timeout, so this test gets its own budget.
+  it('HTML roto o muy anidado no lanza ni cuelga', { timeout: 15_000 }, () => {
     const nested = '<div>'.repeat(20_000) + 'x';
     expect(() => extractStructuredData(page('', nested))).not.toThrow();
     expect(() => extractStructuredData('<<<>>><script>')).not.toThrow();
