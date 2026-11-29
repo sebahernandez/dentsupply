@@ -6,9 +6,9 @@
 - [x] 06. Implementar catálogo canónico y revisión de matches (HU-024–029), con la entidad mínima de proveedor que requieren las publicaciones
 - [x] 05. Implementar búsqueda, límite anónimo atómico e historial (HU-001–006). Se implementa después de la 06 porque busca sobre el catálogo canónico y su clasificación; los canales de contacto de HU-005 dependen de los datos de proveedor de la 07
 - [x] 07. Implementar proveedores, Shopify/WooCommerce y fuentes públicas permitidas (HU-030–042)
-- [ ] 08. Implementar carga privada, extracción, edición y confirmación (HU-016–023)
+- [x] 08. Implementar carga privada, extracción, edición y confirmación (HU-016–023)
   - [x] 08a. Backend y worker: carga, procesamiento, lectores deterministas, OCR local, ambigüedades, edición, confirmación, historial y errores
-  - [ ] 08b. Pantallas web de carga, revisión, edición, confirmación e historial
+  - [x] 08b. Pantallas web de carga, revisión, edición, confirmación e historial
 - [ ] 09. Implementar comparación dual y RFQ editable (HU-043–050)
 - [ ] 10. Implementar paneles, roles, suscripciones y agregación privada (HU-051–060)
 - [ ] 11. Completar pruebas E2E de aislamiento, SSRF, concurrencia, fallos y frescura
