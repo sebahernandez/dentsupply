@@ -60,6 +60,24 @@ describe('AppHeader', () => {
     expect(screen.getByRole('link', { name: 'Historial' })).toBeInTheDocument();
   });
 
+  it('Mis listas: offered to professionals, never to suppliers (HU-022)', () => {
+    const { rerender } = render(
+      <AppHeader {...props} currentPath="/lists/abc" />,
+    );
+    expect(screen.getByRole('link', { name: 'Mis listas' })).toHaveAttribute(
+      'href',
+      '/lists',
+    );
+    expect(screen.getByRole('link', { name: 'Mis listas' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    rerender(<AppHeader {...props} accountType="SUPPLIER" />);
+    expect(
+      screen.queryByRole('link', { name: 'Mis listas' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('Administración: only offered to platform admins', () => {
     const { rerender } = render(<AppHeader {...props} />);
     expect(

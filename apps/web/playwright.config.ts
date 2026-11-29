@@ -60,13 +60,17 @@ export default defineConfig({
         // Test-only AES-256 key for stored credentials (HU-031).
         CREDENTIALS_ENCRYPTION_KEY:
           'ZGVudHN1cHBseS1lMmUtdGVzdC1vbmx5LWtleS0wMTI=',
-        // Private list storage (HU-016): required to construct the API; the web
-        // suite never uploads lists, so nothing connects to it.
-        S3_ENDPOINT: 'http://localhost:9000',
-        S3_BUCKET: 'dentsupply-e2e',
-        S3_ACCESS_KEY_ID: 'e2e-access-key',
-        S3_SECRET_ACCESS_KEY: 'e2e-secret-key',
+        // Private list storage (HU-016): the compose RustFS (`docker compose up
+        // -d rustfs`). The defaults are the compose development credentials;
+        // override them with the same S3_* variables the compose file reads.
+        // The dedicated bucket is created at startup (test env only).
+        S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:9000',
+        S3_BUCKET: process.env.S3_BUCKET ?? 'dentsupply-e2e',
+        S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID ?? 'dentsupply',
+        S3_SECRET_ACCESS_KEY:
+          process.env.S3_SECRET_ACCESS_KEY ?? 'dentsupply-secret',
         S3_FORCE_PATH_STYLE: 'true',
+        S3_AUTO_CREATE_BUCKET: 'true',
         // Google is intentionally not configured in this suite.
         GOOGLE_CLIENT_ID: '',
         GOOGLE_CLIENT_SECRET: '',

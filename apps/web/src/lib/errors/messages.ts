@@ -107,6 +107,43 @@ export const ERROR_MESSAGES: Record<string, string> = {
   QUOTA_EXHAUSTED:
     'Usaste tus búsquedas gratuitas. Crea una cuenta o inicia sesión para seguir buscando.',
   PENDING_NOT_FOUND: 'Esa búsqueda ya no está disponible.',
+  // Private lists (HU-016..HU-023). The reference code of a failed list comes
+  // with the list itself; these are the answers of the list endpoints.
+  FILE_EMPTY: 'El archivo está vacío.',
+  FILE_TOO_LARGE: 'El archivo supera el máximo de 10 MB.',
+  UNSUPPORTED_FORMAT:
+    'Formato no aceptado. Puedes subir XLSX, CSV, PDF, JPG, PNG o WEBP, o pegar el texto de tu lista.',
+  FORMAT_MISMATCH:
+    'El formato del archivo no es válido: su contenido no corresponde a su extensión.',
+  MACROS_NOT_ALLOWED:
+    'Las planillas con macros no se aceptan. Guárdala como XLSX sin macros y vuelve a subirla.',
+  PASSWORD_PROTECTED:
+    'No se aceptan archivos protegidos con contraseña. Quita la protección y vuelve a subirlo.',
+  TEXT_EMPTY: 'El texto está vacío.',
+  TEXT_TOO_LONG: 'El texto supera el máximo de 20.000 caracteres.',
+  STORAGE_UNAVAILABLE:
+    'No pudimos guardar el archivo en este momento. Inténtalo de nuevo en unos minutos.',
+  PROCESSING_IN_PROGRESS:
+    'La lista se está procesando. Espera a que termine para volver a procesarla.',
+  LIST_CONFIRMED:
+    'La lista está confirmada y solo se puede leer. Crea una nueva versión para cambiarla.',
+  LIST_NOT_EDITABLE:
+    'La lista se está procesando. Podrás editarla cuando termine.',
+  LIST_NOT_FAILED: 'Solo una lista con error puede continuar con carga manual.',
+  ITEM_CHANGED:
+    'Este ítem cambió desde que lo abriste. Revisa la versión actual antes de volver a guardar.',
+  NO_ORIGINAL: 'Este ítem se agregó a mano y no tiene un original extraído.',
+  REASON_NOT_OPEN: 'Ese motivo de revisión ya no está abierto.',
+  LIST_NOT_REVIEWABLE:
+    'Solo se puede confirmar una lista en borrador que ya terminó de procesarse.',
+  LIST_ALREADY_CONFIRMED: 'La lista ya fue confirmada.',
+  CONFIRMATION_BLOCKED:
+    'Faltan pendientes por resolver antes de confirmar la lista.',
+  REPROCESS_CONFIRMATION_REQUIRED:
+    'Volver a procesar reemplazará los ítems extraídos, incluidos los que editaste. Confirma para continuar.',
+  LIST_EMPTY: 'La lista no tiene ítems. Agrega al menos uno para confirmarla.',
+  SEARCH_IN_PROGRESS:
+    'Los resultados de esta versión se están buscando. Espera a que termine para actualizarlos.',
   INVITATION_EMAIL_MISMATCH:
     'Esta invitación fue enviada a otro correo. Inicia sesión con una cuenta verificada con el correo invitado.',
 };

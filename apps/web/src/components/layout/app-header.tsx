@@ -20,6 +20,7 @@ export interface AppHeaderProps {
 
 const PROFESSIONAL_LINKS = [
   { href: '/search', label: 'Buscar' },
+  { href: '/lists', label: 'Mis listas' },
   { href: '/history', label: 'Historial' },
   { href: '/clinics', label: 'Clínicas' },
   { href: '/profile', label: 'Perfil' },

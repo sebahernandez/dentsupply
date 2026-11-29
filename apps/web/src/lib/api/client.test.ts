@@ -33,6 +33,18 @@ describe('apiRequest', () => {
     );
   });
 
+  it('sends a FormData body untouched, without a JSON content type', async () => {
+    const fetchMock = mockFetch(Response.json({ ok: true }));
+    const body = new FormData();
+    body.append('file', new File(['a'], 'lista.csv', { type: 'text/csv' }));
+    await apiRequest('/lists', { method: 'POST', body });
+    const init = (
+      fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    )[1];
+    expect(init.body).toBe(body);
+    expect(init.headers).toBeUndefined();
+  });
+
   it('returns undefined for 204 answers', async () => {
     mockFetch(new Response(null, { status: 204 }));
     await expect(apiRequest('/me/google', { method: 'DELETE' })).resolves.toBe(

@@ -92,3 +92,7 @@ Each offer card shows `Origen del dato`: «Datos de la tienda del proveedor» or
 ### Supplier and admin e2e data
 
 `e2e/support/db.ts` creates approved suppliers, memberships, periods, private integrations (opaque credentials) and sync runs directly in `dentsupply_web_e2e` (the approval and period flows have their own tests); every test creates its own users, suppliers and sources with random suffixes, so tests are independent and parallel.
+
+## Private lists (HU-016..HU-023)
+
+Professional-only screens under `/lists` (see the root `README.md`, "Private lists screens"). Components live in `src/features/lists`: containers fetch and poll (`list-detail-container`, `version-container`, `lists-container`), the rest is presentational. Item edits autosave on blur with the item's `version`; a change made from another tab is reported, never overwritten. Open question left as a TODO: the copy for an item whose search outcome is `NOT_SEARCHABLE` (the spec does not define it), see `item-search-results.tsx`.

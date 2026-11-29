@@ -28,6 +28,12 @@ describe('error code to message map', () => {
     ['GOOGLE_UNAVAILABLE', /Google/],
     ['PASSWORD_ALREADY_SET', /ya tiene una contraseña/i],
     ['INVITATION_NOT_PENDING', /ya no está pendiente/i],
+    ['FILE_TOO_LARGE', /10 MB/],
+    ['FORMAT_MISMATCH', /no corresponde/i],
+    ['PROCESSING_IN_PROGRESS', /se está procesando/i],
+    ['ITEM_CHANGED', /cambió/i],
+    ['LIST_EMPTY', /no tiene ítems/i],
+    ['SEARCH_IN_PROGRESS', /se están buscando/i],
     [NETWORK_ERROR, /conectar/i],
   ])('maps %s to Spanish copy', (code, expected) => {
     expect(messageForCode(code)).toMatch(expected);

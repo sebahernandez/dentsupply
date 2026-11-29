@@ -24,6 +24,13 @@ import type {
   Invitation,
   InvitationLookup,
   HistoryPage,
+  ItemFieldPatch,
+  ListDetail,
+  ListItemView,
+  ListVersionEntry,
+  ListVersionView,
+  ListSummaryView,
+  MyListRow,
   Member,
   MyClinic,
   MySupplier,
@@ -271,6 +278,95 @@ export const api = {
     apiRequest<void>(`/search/history/${entryId}`, { method: 'DELETE' }),
   deleteHistory: () =>
     apiRequest<void>('/search/history', { method: 'DELETE' }),
+
+  // Private product lists (HU-016..HU-023). Only PROFESSIONAL accounts; a list
+  // of someone else answers 404 like one that does not exist.
+  uploadListFile: (file: File, name?: string) => {
+    const body = new FormData();
+    if (name) body.append('name', name);
+    body.append('file', file);
+    return post<{ list: ListSummaryView }>('/lists', body);
+  },
+  uploadListText: (text: string, name?: string) =>
+    post<{ list: ListSummaryView }>('/lists/text', {
+      text,
+      ...(name ? { name } : {}),
+    }),
+  myLists: (opts?: Opts) => apiRequest<{ lists: MyListRow[] }>('/lists', opts),
+  list: (listId: string, opts?: Opts) =>
+    apiRequest<ListDetail>(`/lists/${listId}`, opts),
+  renameList: (listId: string, name: string) =>
+    apiRequest<{ name: string }>(`/lists/${listId}`, {
+      method: 'PATCH',
+      body: { name },
+    }),
+  deleteList: (listId: string) =>
+    apiRequest<void>(`/lists/${listId}`, { method: 'DELETE' }),
+  listFileLink: (listId: string) =>
+    apiRequest<{ url: string; expiresAt: string }>(`/lists/${listId}/file`),
+  reprocessList: (listId: string, confirmReplace?: boolean) =>
+    post<ListDetail>(
+      `/lists/${listId}/reprocess`,
+      confirmReplace ? { confirmReplace: true } : {},
+    ),
+  continueListManually: (listId: string) =>
+    post<ListDetail>(`/lists/${listId}/manual`),
+  addListItem: (listId: string, input: ItemFieldPatch) =>
+    post<{ item: ListItemView }>(`/lists/${listId}/items`, input),
+  updateListItem: (
+    listId: string,
+    itemId: string,
+    input: ItemFieldPatch & { version: number },
+  ) =>
+    apiRequest<{ item: ListItemView }>(`/lists/${listId}/items/${itemId}`, {
+      method: 'PATCH',
+      body: input,
+    }),
+  deleteListItem: (listId: string, itemId: string, version: number) =>
+    apiRequest<{ item: ListItemView }>(
+      `/lists/${listId}/items/${itemId}?version=${version}`,
+      { method: 'DELETE' },
+    ),
+  restoreListItem: (listId: string, itemId: string, version: number) =>
+    post<{ item: ListItemView }>(`/lists/${listId}/items/${itemId}/restore`, {
+      version,
+    }),
+  revertListItem: (listId: string, itemId: string, version: number) =>
+    post<{ item: ListItemView }>(`/lists/${listId}/items/${itemId}/revert`, {
+      version,
+    }),
+  confirmListReason: (
+    listId: string,
+    itemId: string,
+    code: string,
+    version: number,
+  ) =>
+    post<{ item: ListItemView }>(
+      `/lists/${listId}/items/${itemId}/reasons/${code}/resolve`,
+      { version },
+    ),
+  resolveListWarning: (listId: string, warningId: string) =>
+    post<{ resolved: boolean }>(
+      `/lists/${listId}/warnings/${warningId}/resolve`,
+    ),
+  confirmList: (listId: string) =>
+    post<{ version: ListVersionView }>(`/lists/${listId}/confirm`),
+  listVersions: (listId: string, opts?: Opts) =>
+    apiRequest<{ versions: ListVersionEntry[] }>(
+      `/lists/${listId}/versions`,
+      opts,
+    ),
+  newListVersion: (listId: string) =>
+    post<{ created: boolean } & ListDetail>(`/lists/${listId}/versions`),
+  listVersion: (listId: string, number: number, opts?: Opts) =>
+    apiRequest<{ version: ListVersionView }>(
+      `/lists/${listId}/versions/${number}`,
+      opts,
+    ),
+  refreshListResults: (listId: string, number: number) =>
+    post<{ version: ListVersionView }>(
+      `/lists/${listId}/versions/${number}/refresh-results`,
+    ),
 
   // Supplier panel (HU-040, HU-041)
   supplierOverview: (supplierId: string, opts?: Opts) =>

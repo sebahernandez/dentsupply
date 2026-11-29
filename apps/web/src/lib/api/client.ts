@@ -105,9 +105,15 @@ export async function apiRequest<T>(
       method,
       credentials: 'same-origin',
       signal,
+      // A FormData body (a file upload) sets its own multipart content type.
       headers:
-        body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+        body === undefined || body instanceof FormData
+          ? undefined
+          : { 'content-type': 'application/json' },
+      body:
+        body === undefined || body instanceof FormData
+          ? body
+          : JSON.stringify(body),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {

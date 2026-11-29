@@ -645,3 +645,197 @@ export interface RegisterSourceInput {
   kind: SourceKind;
   domain: string;
 }
+
+// --- Private product lists (HU-016..HU-023). Mirrors apps/api/src/lists. -----
+
+export type ListStatus =
+  'UPLOADED' | 'PROCESSING' | 'READY_FOR_REVIEW' | 'FAILED' | 'CONFIRMED';
+
+export type ListFormat =
+  'XLSX' | 'CSV' | 'PDF' | 'JPG' | 'PNG' | 'WEBP' | 'TEXT';
+
+export type ListReviewReasonCode =
+  | 'MISSING_QUANTITY'
+  | 'AMBIGUOUS_QUANTITY'
+  | 'UNKNOWN_UNIT'
+  | 'AMBIGUOUS_PRESENTATION'
+  | 'LOW_OCR_CONFIDENCE'
+  | 'NOT_AN_ITEM'
+  | 'POSSIBLE_DUPLICATE'
+  | 'UNRECOGNIZED_ROW'
+  | 'MISSING_DESCRIPTION';
+
+export interface ListFailure {
+  code: string;
+  message: string;
+  /** Support reference code (for example LST-7K2M9QXD). */
+  reference: string | null;
+}
+
+export interface ListNotice {
+  code: string;
+  sheet: string;
+  reason: string;
+  message: string;
+}
+
+export interface ListSummaryView {
+  id: string;
+  name: string;
+  status: ListStatus;
+  format: ListFormat;
+  originalFilename: string | null;
+  sizeBytes: number;
+  progress: { done: number; total: number; unit: string | null } | null;
+  failure: ListFailure | null;
+  notices: ListNotice[];
+  versionCount: number;
+  latestVersion: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A row of "Mis listas": the list plus its item count. */
+export interface MyListRow extends ListSummaryView {
+  itemCount: number;
+}
+
+export interface ItemReasonView {
+  code: ListReviewReasonCode;
+  /** Plain-language message written by the API. */
+  message: string;
+  status: 'OPEN' | 'RESOLVED';
+  resolution: 'EDITED' | 'CONFIRMED_OK' | null;
+  detail: {
+    originalText?: string;
+    words?: { text: string; confidence: number }[];
+    duplicateOfPositions?: number[];
+  } | null;
+}
+
+export type ItemLocation =
+  | {
+      type: 'SPREADSHEET';
+      sheet: string | null;
+      row: number;
+      columns: string[];
+    }
+  | { type: 'LINE'; line: number; page?: number }
+  | { type: 'OCR'; page: number };
+
+export interface ItemEvidenceView {
+  rawText: string;
+  location: ItemLocation;
+}
+
+export interface ItemOriginal {
+  description: string;
+  quantity: string | null;
+  unit: string | null;
+  brand: string | null;
+  code: string | null;
+  reasons: ItemReasonView[];
+}
+
+export interface ListItemView {
+  id: string;
+  position: number;
+  source: 'EXTRACTED' | 'MANUAL';
+  description: string;
+  quantity: string | null;
+  unit: string | null;
+  brand: string | null;
+  code: string | null;
+  reasons: ItemReasonView[];
+  needsReview: boolean;
+  /** What the extraction produced; null for items added by hand. */
+  original: ItemOriginal | null;
+  /** Where the item came from; null for items added by hand. */
+  evidence: ItemEvidenceView | null;
+  deleted: boolean;
+  /** Per-item version, sent back on every change (two-tab protection). */
+  version: number;
+}
+
+export interface ListWarningView {
+  id: string;
+  code: string;
+  page: number | null;
+  message: string;
+  resolved: boolean;
+}
+
+export interface ListDetail {
+  list: ListSummaryView;
+  summary: { itemCount: number; needsReviewCount: number; label: string };
+  editable: boolean;
+  items: ListItemView[];
+  warnings: ListWarningView[];
+}
+
+export type ItemFieldPatch = {
+  description?: string;
+  quantity?: string;
+  unit?: string | null;
+  brand?: string | null;
+  code?: string | null;
+};
+
+export type ItemProblem =
+  'OPEN_REASONS' | 'MISSING_DESCRIPTION' | 'MISSING_QUANTITY';
+
+/** Body of 409 CONFIRMATION_BLOCKED. */
+export interface ConfirmationBlockedDetail {
+  pendingCount: number;
+  items: { id: string; position: number; problems: ItemProblem[] }[];
+  warnings: { id: string; code: string; page: number | null }[];
+}
+
+/** Body of 409 REPROCESS_CONFIRMATION_REQUIRED. */
+export interface ReprocessCounts {
+  extractedItems: number;
+  editedItems: number;
+  manualItems: number;
+}
+
+export type VersionSearchStatus =
+  'PENDING' | 'RUNNING' | 'DONE' | 'PARTIAL' | 'FAILED';
+export type ItemSearchStatus = 'PENDING' | 'DONE' | 'FAILED';
+
+/** The part of the search answer stored with each item (first page). */
+export type ItemSearchView = Omit<SearchResponse, 'quota' | 'historyEntryId'>;
+
+export interface ItemSearch {
+  outcome: 'RESULTS' | 'NO_RESULTS' | 'NOT_SEARCHABLE';
+  total: number;
+  query: { text: string; by: 'CODE' | 'DESCRIPTION' } | null;
+  view: ItemSearchView | null;
+  searchedAt: string;
+}
+
+export interface VersionItemView extends ListItemView {
+  searchStatus: ItemSearchStatus;
+  /** The last search that ran; kept while a refresh is pending. */
+  search: ItemSearch | null;
+  searchedAt: string | null;
+}
+
+export interface ListVersionView {
+  number: number;
+  itemCount: number;
+  confirmedAt: string;
+  searchedAt: string | null;
+  searchStatus: VersionSearchStatus;
+  searchProgress: { total: number; done: number; failed: number };
+  /** Support reference when the whole search failed. */
+  searchFailureReference: string | null;
+  readOnly: true;
+  items: VersionItemView[];
+}
+
+export interface ListVersionEntry {
+  number: number;
+  itemCount: number;
+  confirmedAt: string;
+  searchedAt: string | null;
+}

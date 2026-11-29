@@ -148,7 +148,7 @@ Freshness: HU-034/HU-035 are not defined yet, so there is no age threshold. An o
 
 ## Private lists: upload, extraction, review (task 08a: HU-016..HU-023)
 
-Backend and worker only (the screens are task 08b).
+Backend and worker (task 08a); the screens are described under "Private lists screens" in the Web section (task 08b).
 
 - **Modules**: `packages/ingestion` (domain rules, extractors, ports and adapters, processing service), `apps/api/src/lists` (HTTP: upload, items, confirmation, versions) and `apps/worker/src/ingestion-jobs.ts` (BullMQ `ingestion` queue).
 - **Privacy**: every route is scoped to the caller (`ownerId`); another user, a clinic ADMIN included, gets the same 404 as a missing list. Only PROFESSIONAL accounts. All routes are registered in the isolation suite.
@@ -197,11 +197,18 @@ The browser only talks to the web origin. `src/app/api/[...path]/route.ts` forwa
 | `/clinics`, `/clinics/new`            | My clinics, create clinic                                                                                     | HU-012 HU-014         |
 | `/clinics/[clinicId]`                 | Members (any member); roles, removal, invitations (ADMIN); leave                                              | HU-013 HU-014 HU-015  |
 | `/accept-invitation?token=`           | Invitation landing: sign in or sign up and come back, accept, reject                                          | HU-013 HU-014         |
+| `/lists`                              | My lists (PROFESSIONAL): upload a file or pasted text, status, delete                                         | HU-016 HU-017 HU-022  |
+| `/lists/[listId]`                     | Processing status, review and autosaved editing of the draft, errors, confirmation                            | HU-017..HU-023        |
+| `/lists/[listId]/versions/[n]`        | Confirmed version, read only: background offer search, refresh, version history                               | HU-021 HU-022         |
 
 The auth gate (`RequireSession`) only decides where to navigate (to `/sign-in?next=...` or `/complete-profile`); the API authorizes every call. `next` is accepted only as a same-origin path.
 
+### Private lists screens (task 08b)
+
+`src/features/lists/`. The list screen polls `GET /lists/:id` every 2 s while the list is UPLOADED or PROCESSING (`usePolledResource`, `aria-live="polite"` status); a confirmed version polls `GET /lists/:id/versions/:n` while its `searchStatus` is PENDING or RUNNING. An item shows "Sin resultados" only when its search is DONE with outcome NO_RESULTS; a pending or failed item never does, and a refresh keeps the previous results with the date of that search while it says it is updating. Offers inside a version reuse the search result components (`features/search`). Errors show the API's reference code when it sends one and never a technical detail. The original file is opened through the 5-minute signed link in a new tab (the API answers it as an attachment, so it cannot be shown side by side).
+
 ### Web e2e
 
-`pnpm test:e2e` (or `pnpm --filter @dentsupply/web test:e2e`) starts the built API on :3101 (`NODE_ENV=test`, test-only `BETTER_AUTH_SECRET`, SMTP to Mailpit, Google disabled) and the built web on :3100 through Playwright's `webServer`, and reads emails through Mailpit's HTTP API (`MAILPIT_URL`, default `http://localhost:8025`). It uses its own database `dentsupply_web_e2e` on the compose Postgres (`E2E_DATABASE_URL` to override; created and migrated automatically) because the API e2e suite truncates `dentsupply`. Every test uses unique emails. Not covered end to end: the real Google redirect (no Google in e2e); the unit tests and DB-seeded states cover its UI.
+`pnpm test:e2e` (or `pnpm --filter @dentsupply/web test:e2e`) starts the built API on :3101 (`NODE_ENV=test`, test-only `BETTER_AUTH_SECRET`, SMTP to Mailpit, Google disabled) and the built web on :3100 through Playwright's `webServer`, and reads emails through Mailpit's HTTP API (`MAILPIT_URL`, default `http://localhost:8025`). It uses its own database `dentsupply_web_e2e` on the compose Postgres (`E2E_DATABASE_URL` to override; created and migrated automatically) because the API e2e suite truncates `dentsupply`. Every test uses unique emails. The suite also needs RustFS (`docker compose up -d rustfs`; the API stores uploaded lists there). `playwright.config.ts` defaults to the compose development credentials and creates the `dentsupply-e2e` bucket; set `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` to override. The worker does not run in this suite: the states it would produce for lists (extracted items, failures, search results) are written to the database by `e2e/support/lists.ts`. Not covered end to end: the real Google redirect (no Google in e2e); the unit tests and DB-seeded states cover its UI.
 
 Stop infrastructure with `docker compose down` (data is kept in the `postgres_data` volume).
