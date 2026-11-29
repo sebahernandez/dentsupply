@@ -37,5 +37,27 @@ services:
       timeout: 3s
       retries: 10
 
+  # Private S3-compatible object storage for uploaded lists (HU-016): S3 API on
+  # 9000. RustFS is used because MinIO no longer publishes images. The bucket
+  # is private (never anonymous); the API only hands out 5-minute signed links
+  # after checking the owner. The bucket is created by the API/worker at
+  # startup when S3_AUTO_CREATE_BUCKET=true (local development only).
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    command: /data
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-dentsupply}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-dentsupply-secret}
+    ports:
+      - '127.0.0.1:9000:9000'
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:9000/health || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   postgres_data:
+  rustfs_data:

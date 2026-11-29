@@ -209,6 +209,124 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     path: (ids) => `/catalog/publications/${ids.publicationId}/report`,
     body: () => ({ comment: 'No coincide el tono' }),
   },
+  // --- private product lists (HU-016..HU-023; owner only) ---
+  {
+    route: 'POST /lists',
+    kind: 'self-only',
+    path: () => '/lists',
+  },
+  {
+    route: 'POST /lists/text',
+    kind: 'self-only',
+    path: () => '/lists/text',
+    body: () => ({ text: 'guantes - 2' }),
+  },
+  {
+    route: 'GET /lists',
+    kind: 'owner-list',
+    path: () => '/lists',
+  },
+  {
+    route: 'GET /lists/:listId',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}`,
+  },
+  {
+    route: 'PATCH /lists/:listId',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}`,
+    body: () => ({ name: 'Hackeada' }),
+  },
+  {
+    route: 'DELETE /lists/:listId',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}`,
+  },
+  {
+    route: 'GET /lists/:listId/file',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/file`,
+  },
+  {
+    route: 'POST /lists/:listId/reprocess',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/reprocess`,
+    body: () => ({ confirmReplace: true }),
+  },
+  {
+    route: 'POST /lists/:listId/manual',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/manual`,
+  },
+  {
+    route: 'POST /lists/:listId/items',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/items`,
+    body: () => ({ description: 'intruso', quantity: 1 }),
+  },
+  {
+    route: 'PATCH /lists/:listId/items/:itemId',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/items/${ids.listItemId}`,
+    body: () => ({ version: 1, quantity: 99 }),
+  },
+  {
+    route: 'DELETE /lists/:listId/items/:itemId',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/items/${ids.listItemId}`,
+  },
+  {
+    route: 'POST /lists/:listId/items/:itemId/restore',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/items/${ids.listItemId}/restore`,
+    body: () => ({}),
+  },
+  {
+    route: 'POST /lists/:listId/items/:itemId/revert',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/items/${ids.listItemId}/revert`,
+    body: () => ({}),
+  },
+  {
+    route: 'POST /lists/:listId/items/:itemId/reasons/:code/resolve',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/items/${ids.listItemId}/reasons/NOT_AN_ITEM/resolve`,
+    body: () => ({}),
+  },
+  {
+    route: 'POST /lists/:listId/warnings/:warningId/resolve',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/warnings/${ids.listWarningId}/resolve`,
+    body: () => ({}),
+  },
+  {
+    route: 'POST /lists/:listId/confirm',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/confirm`,
+  },
+  {
+    route: 'GET /lists/:listId/versions',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/versions`,
+  },
+  {
+    route: 'POST /lists/:listId/versions',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/versions`,
+    body: () => ({}),
+  },
+  {
+    route: 'GET /lists/:listId/versions/:number',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/versions/1`,
+  },
+  {
+    route: 'POST /lists/:listId/versions/:number/refresh-results',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/versions/1/refresh-results`,
+    body: () => ({}),
+  },
   // --- search history (private to the owner, HU-003) ---
   {
     route: 'GET /search/history',

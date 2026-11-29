@@ -1,0 +1,12 @@
+{
+  "extends": "@dentsupply/tsconfig/base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": ".",
+    "types": ["node"],
+    "declaration": true,
+    "noEmit": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["src", "test", "vitest.config*.ts"]
+}

@@ -45,6 +45,10 @@ export interface IdBundle {
   variantId: string;
   /** An entry of A's private search history (HU-003). */
   historyEntryId: string;
+  /** A's private list with an item and an unreadable-page notice (HU-016..HU-023). */
+  listId: string;
+  listItemId: string;
+  listWarningId: string;
   /** Supplier Alfa (owner `supplier.owner`) and its private resources (HU-041). */
   supplierId: string;
   supplierMemberId: string;
@@ -264,6 +268,43 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     },
   });
 
+  // A's private list (HU-016..HU-023): its name and content must never leak.
+  const list = await t.prisma.productList.create({
+    data: {
+      ownerId: a.userId,
+      name: 'Lista secreta de alicia',
+      status: 'READY_FOR_REVIEW',
+      format: 'TEXT',
+      sizeBytes: 10,
+      storageKey: `lists/${a.userId}/iso/original`,
+      items: {
+        create: {
+          position: 1,
+          source: 'EXTRACTED',
+          description: 'insumo secreto de alicia',
+          reasons: [{ code: 'NOT_AN_ITEM', status: 'OPEN' }],
+        },
+      },
+      warnings: { create: { code: 'UNREADABLE_PAGE', page: 3 } },
+      // A confirmed version with a finished search: refresh must stay A's.
+      versions: {
+        create: {
+          number: 1,
+          itemCount: 0,
+          confirmedAt: new Date(),
+          searchStatus: 'DONE',
+        },
+      },
+    },
+    include: { items: true, warnings: true },
+  });
+  await t.storage.put(list.storageKey, new Uint8Array([1]), 'text/plain');
+  const listIds = {
+    listId: list.id,
+    listItemId: list.items[0]!.id,
+    listWarningId: list.warnings[0]!.id,
+  };
+
   const clinicId = await createClinic(b, { name: 'Clínica Compartida' });
   const aMembership = await addMember(t, b, clinicId, a, 'MEMBER');
   const bMembership = (
@@ -405,6 +446,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       invitationId: sharedInvite.invitationId,
       token: sharedInvite.token,
       historyEntryId: historyEntry.id,
+      ...listIds,
       ...supplierIds,
       ...catalog,
     },
@@ -416,6 +458,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       invitationId: aInvite.invitationId,
       token: aInvite.token,
       historyEntryId: historyEntry.id,
+      ...listIds,
       ...supplierIds,
       ...catalog,
     },
@@ -429,6 +472,9 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       publicationId: randomUUID(),
       variantId: randomUUID(),
       historyEntryId: randomUUID(),
+      listId: randomUUID(),
+      listItemId: randomUUID(),
+      listWarningId: randomUUID(),
       supplierId: randomUUID(),
       supplierMemberId: randomUUID(),
       supplierInvitationId: randomUUID(),
@@ -457,6 +503,9 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       'Clínica Solo de A',
       'consulta privada de alicia',
       historyEntry.id,
+      list.id,
+      'Lista secreta de alicia',
+      'insumo secreto de alicia',
       // Supplier Alfa's private data (must never reach another supplier).
       alfa.supplierId,
       'Proveedor Alfa Secreto SpA',
@@ -510,6 +559,18 @@ export async function snapshot(world: IsolationWorld): Promise<string> {
       where: { clinicId: { in: clinicIds } },
       orderBy: { id: 'asc' },
     }),
+    // A's private lists with items, warnings and versions (HU-016..HU-023).
+    productLists: await prisma.productList.findMany({
+      where: { ownerId: world.a.userId },
+      include: { items: true, warnings: true, versions: true },
+      orderBy: { id: 'asc' },
+    }),
+    versionSearchRequests: await prisma.versionSearchRequest.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    listFiles: [...world.t.storage.objects.keys()]
+      .filter((key) => key.startsWith(`lists/${world.a.userId}/`))
+      .sort(),
     // A's private search history (HU-003).
     searchHistory: await prisma.searchHistoryEntry.findMany({
       where: { userId: world.a.userId },

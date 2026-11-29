@@ -5,7 +5,9 @@ import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { Specialty, type PrismaClient } from '@dentsupply/db';
+import { MemoryObjectStorage } from '@dentsupply/ingestion';
 import { AppModule } from '../../src/app.module.js';
+import { OBJECT_STORAGE } from '../../src/lists/lists.config.js';
 import { pinoHttpOptions } from '../../src/logging.js';
 import {
   SEARCH_CONFIG,
@@ -38,6 +40,8 @@ export interface TestApp {
   /** Controls the time seen by clinics/invitations (7-day expiry). */
   clock: FakeClock;
   config: IdentityConfig;
+  /** In-memory private file storage (never S3 in tests). */
+  storage: MemoryObjectStorage;
   /** supertest agent-less request against the app. */
   http: () => ReturnType<typeof request>;
   close: () => Promise<void>;
@@ -59,13 +63,16 @@ export async function createTestApp(
   const mailer = new InMemoryMailer();
   const clock = new FakeClock();
   const config = { ...loadIdentityConfig(), ...configOverride };
+  const storage = new MemoryObjectStorage(() => clock.now());
   let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MAILER)
     .useValue(mailer)
     .overrideProvider(CLOCK)
     .useValue(clock)
     .overrideProvider(IDENTITY_CONFIG)
-    .useValue(config);
+    .useValue(config)
+    .overrideProvider(OBJECT_STORAGE)
+    .useValue(storage);
   if (extras.search) {
     builder = builder.overrideProvider(SEARCH_CONFIG).useValue({
       ...loadSearchConfig(process.env, config.secureCookies),
@@ -95,6 +102,7 @@ export async function createTestApp(
     mailer,
     clock,
     config,
+    storage,
     http: () => request(app.getHttpServer()),
     close: () => app.close(),
   };
@@ -102,7 +110,7 @@ export async function createTestApp(
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events, clinics, clinic_memberships, clinic_invitations, suppliers, brands, canonical_categories, anonymous_visitors, anonymous_ip_searches, pending_searches, search_history_entries CASCADE',
+    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events, clinics, clinic_memberships, clinic_invitations, suppliers, brands, canonical_categories, anonymous_visitors, anonymous_ip_searches, pending_searches, search_history_entries, list_processing_requests, version_search_requests, storage_deletions CASCADE',
   );
 }
 

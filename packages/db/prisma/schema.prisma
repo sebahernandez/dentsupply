@@ -65,6 +65,7 @@ model User {
   matchReports          MatchReport[]
   decidedMatchLinks     PublicationMatchLink[]
   searchHistory         SearchHistoryEntry[]
+  productLists          ProductList[]
 
   supplierMembership        SupplierMembership?
   supplierRequests          SupplierRequest[]          @relation("SupplierRequestRequester")
@@ -1254,4 +1255,229 @@ model ShopifyRefreshRequest {
 
   @@index([enqueuedAt, createdAt])
   @@map("shopify_refresh_requests")
+}
+
+// ---------------------------------------------------------------------------
+// Private product lists (task 08a: HU-016..HU-023). A list belongs to ONE user:
+// every query filters by `ownerId`, so another user (clinic ADMIN included)
+// gets a plain 404. Content is deterministic extraction or local OCR output;
+// nothing here is sent to a third party.
+// ---------------------------------------------------------------------------
+
+enum ProductListStatus {
+  UPLOADED
+  PROCESSING
+  READY_FOR_REVIEW
+  FAILED
+  CONFIRMED
+}
+
+enum ListFileFormat {
+  XLSX
+  CSV
+  PDF
+  JPG
+  PNG
+  WEBP
+  TEXT
+}
+
+enum ListItemSource {
+  EXTRACTED
+  MANUAL
+}
+
+/// Background offer search of a confirmed version (HU-021). PARTIAL: it ended
+/// with some items searched and some failed; FAILED: no item could be searched.
+enum VersionSearchStatus {
+  PENDING
+  RUNNING
+  DONE
+  PARTIAL
+  FAILED
+}
+
+/// Per-item search state. An item is only DONE when its search really ran:
+/// "no results" is a DONE outcome, never the absence of a search.
+enum ItemSearchStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+/// A list and its working draft (HU-016, HU-022). `status` is the state of the
+/// draft: CONFIRMED means there is no open draft and the latest version is the
+/// current one. The original file lives in private object storage under
+/// `storageKey` (random, never derived from the filename).
+model ProductList {
+  id                  String            @id @default(uuid()) @db.Uuid
+  ownerId             String            @db.Uuid
+  owner               User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name                String
+  status              ProductListStatus
+  format              ListFileFormat
+  originalFilename    String?
+  sizeBytes           Int
+  storageKey          String            @unique
+  /// The processing request that owns the list now (outbox row id); null when
+  /// nothing is queued or running. It is the job id and the idempotency key.
+  activeRequestId     String?           @db.Uuid
+  /// Proof of the current claim: only the run holding it may write results.
+  processingToken     String?           @db.Uuid
+  processingStartedAt DateTime?
+  attempts            Int               @default(0)
+  progressDone        Int?
+  progressTotal       Int?
+  progressUnit        String?
+  failureCode         String?
+  /// Support reference shown with a failure (HU-023); no technical details.
+  failureReference    String?
+  /// Facts about the last extraction (ignored sheets), as JSON.
+  notices             Json              @default("[]")
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @default(now())
+
+  items    ProductListItem[]
+  warnings ProductListWarning[]
+  versions ProductListVersion[]
+
+  @@index([ownerId, updatedAt(sort: Desc)])
+  @@index([status, processingStartedAt])
+  @@map("product_lists")
+}
+
+/// Item of the working draft (HU-018..HU-020). `extracted` is what the
+/// extraction produced (null for MANUAL items) and is never overwritten by
+/// edits; `version` is the optimistic-concurrency counter.
+model ProductListItem {
+  id           String         @id @default(uuid()) @db.Uuid
+  listId       String         @db.Uuid
+  list         ProductList    @relation(fields: [listId], references: [id], onDelete: Cascade)
+  position     Int
+  source       ListItemSource
+  description  String         @default("")
+  /// Null when missing or ambiguous: never defaulted to 1.
+  quantity     Decimal?       @db.Decimal(14, 6)
+  unit         String?
+  brand        String?
+  code         String?
+  /// HU-025 presentation derived from the description.
+  presentation Json           @default("{}")
+  /// [{ code, status, resolution?, detail? }]
+  reasons      Json           @default("[]")
+  extracted    Json?
+  /// { rawText, location } of the original document; null for MANUAL items.
+  evidence     Json?
+  deletedAt    DateTime?
+  version      Int            @default(1)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @default(now())
+
+  @@index([listId, position])
+  @@map("product_list_items")
+}
+
+/// A part of the document that could not be read (HU-023). While one is open
+/// the list cannot be confirmed.
+model ProductListWarning {
+  id         String      @id @default(uuid()) @db.Uuid
+  listId     String      @db.Uuid
+  list       ProductList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  /// UNREADABLE_PAGE or UNREADABLE_ZONE.
+  code       String
+  page       Int?
+  resolvedAt DateTime?
+  createdAt  DateTime    @default(now())
+
+  @@index([listId])
+  @@map("product_list_warnings")
+}
+
+/// An immutable confirmed version of a list (HU-021, HU-022). The items are a
+/// snapshot (see the migration trigger); only the search results of an item may
+/// be refreshed.
+model ProductListVersion {
+  id                     String                   @id @default(uuid()) @db.Uuid
+  listId                 String                   @db.Uuid
+  list                   ProductList              @relation(fields: [listId], references: [id], onDelete: Cascade)
+  number                 Int
+  itemCount              Int
+  confirmedAt            DateTime
+  /// When the offers were last searched for this version.
+  searchedAt             DateTime?
+  searchStatus           VersionSearchStatus      @default(PENDING)
+  /// Request that owns the search now (outbox row id); idempotency key.
+  searchActiveRequestId  String?                  @db.Uuid
+  /// Proof of the current claim: only its holder may write search results.
+  searchToken            String?                  @db.Uuid
+  searchStartedAt        DateTime?
+  searchAttempts         Int                      @default(0)
+  searchFailureReference String?
+  items                  ProductListVersionItem[]
+
+  @@unique([listId, number])
+  @@map("product_list_versions")
+}
+
+model ProductListVersionItem {
+  id           String             @id @default(uuid()) @db.Uuid
+  versionId    String             @db.Uuid
+  version      ProductListVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  position     Int
+  source       ListItemSource
+  description  String
+  quantity     Decimal?           @db.Decimal(14, 6)
+  unit         String?
+  brand        String?
+  code         String?
+  presentation Json               @default("{}")
+  reasons      Json               @default("[]")
+  extracted    Json?
+  evidence     Json?
+  /// Offers found for this item with the HU-004 classification: the only
+  /// column that changes after confirmation (HU-021: results can be refreshed).
+  search       Json?
+  searchedAt   DateTime?
+  searchStatus ItemSearchStatus   @default(PENDING)
+
+  @@index([versionId, position])
+  @@map("product_list_version_items")
+}
+
+/// Outbox of list processing (HU-017): the API records a request in the same
+/// transaction that queues the list; the worker drains it into BullMQ using the
+/// request id as the job id (at-least-once, idempotent).
+model ListProcessingRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  listId     String    @db.Uuid
+  createdAt  DateTime  @default(now())
+  enqueuedAt DateTime?
+
+  @@index([enqueuedAt, createdAt])
+  @@map("list_processing_requests")
+}
+
+/// Files whose list was deleted (HU-016): "deleted" means the object is gone
+/// too. The API deletes right away and removes the row; a leftover row is
+/// retried by the worker.
+model StorageDeletion {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  createdAt DateTime @default(now())
+  attempts  Int      @default(0)
+
+  @@map("storage_deletions")
+}
+
+/// Outbox of version searches (HU-021): recorded in the transaction that
+/// confirms (or refreshes) a version; the worker drains it into BullMQ using
+/// the request id as job id.
+model VersionSearchRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  versionId  String    @db.Uuid
+  createdAt  DateTime  @default(now())
+  enqueuedAt DateTime?
+
+  @@index([enqueuedAt, createdAt])
+  @@map("version_search_requests")
 }

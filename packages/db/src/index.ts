@@ -12,6 +12,9 @@ export {
   ContactChannelKind,
   IdentifierKind,
   LinkOrigin,
+  ItemSearchStatus,
+  ListFileFormat,
+  ListItemSource,
   MatchLevel,
   MatchOutcome,
   MatchReviewReason,
@@ -19,6 +22,7 @@ export {
   OneTimeTokenPurpose,
   PlatformRole,
   PriceBasis,
+  ProductListStatus,
   PublicationStatus,
   SourceKind,
   SourceStatus,
@@ -32,6 +36,7 @@ export {
   SupplierStatus,
   SyncRunStatus,
   TaxStatus,
+  VersionSearchStatus,
 } from './generated/client.js';
 export type {
   Clinic,

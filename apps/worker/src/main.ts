@@ -33,6 +33,21 @@ import {
   buildBotUserAgent,
   createEgressClient,
 } from '@dentsupply/egress';
+import {
+  ListMaintenance,
+  ListProcessingOutbox,
+  ListProcessingService,
+  VersionSearchOutbox,
+  VersionSearchService,
+  PdfJsReader,
+  S3ObjectStorage,
+  TesseractOcrEngine,
+  loadS3StorageConfig,
+} from '@dentsupply/ingestion';
+import {
+  CatalogSearchEngine,
+  CatalogSearchRepository,
+} from '@dentsupply/search';
 import { cleanupSearchData, createPrismaClient } from '@dentsupply/db';
 import { createLogger } from '@dentsupply/logger';
 import { resolve } from 'node:path';
@@ -61,6 +76,22 @@ import {
   handleDrainOutboxesJob,
   handleShopifyRefreshJob,
 } from './shopify-refresh-job.js';
+import {
+  INGESTION_DRAIN_EVERY_MS,
+  INGESTION_DRAIN_JOB,
+  INGESTION_DRAIN_SCHEDULER_ID,
+  INGESTION_QUEUE,
+  INGESTION_SWEEP_EVERY_MS,
+  INGESTION_SWEEP_JOB,
+  INGESTION_SWEEP_SCHEDULER_ID,
+  PROCESS_LIST_JOB,
+  SEARCH_VERSION_JOB,
+  drainListRequests,
+  drainVersionSearches,
+  handleSearchVersionJob,
+  handleIngestionSweepJob,
+  handleProcessListJob,
+} from './ingestion-jobs.js';
 import { syncBackoffStrategy } from './sync-queue.js';
 import { SmtpMailer, loadSmtpConfig } from './smtp-mailer.js';
 import {
@@ -305,6 +336,97 @@ await searchQueue.upsertJobScheduler(
   { name: SEARCH_CLEANUP_JOB },
 );
 
+// List ingestion (HU-016..HU-023): extraction of private lists with
+// deterministic parsers and local OCR (Tesseract on WebAssembly, Spanish
+// model from node_modules). Nothing here talks to an external service except
+// the private object storage the files already live in. One run at a time per
+// worker: OCR is CPU-heavy and the 10-minute deadline is per list.
+const s3Config = loadS3StorageConfig(process.env);
+const listStorage = new S3ObjectStorage(s3Config);
+if (s3Config.autoCreateBucket) await listStorage.ensureBucket();
+const ocrEngine = new TesseractOcrEngine();
+const listProcessing = new ListProcessingService({
+  prisma,
+  storage: listStorage,
+  extractor: { ocr: ocrEngine, pdf: new PdfJsReader() },
+  logger,
+});
+const listOutbox = new ListProcessingOutbox(prisma);
+const listMaintenance = new ListMaintenance({
+  prisma,
+  storage: listStorage,
+  logger,
+});
+// Offer search of confirmed list versions (HU-021): the same engine the API
+// uses for /search, but run here, off the confirm request.
+const versionSearchOutbox = new VersionSearchOutbox(prisma);
+const versionSearch = new VersionSearchService({
+  prisma,
+  engine: new CatalogSearchEngine(new CatalogSearchRepository(prisma), prisma, {
+    now: () => new Date(),
+  }),
+  logger,
+});
+const ingestionQueue = new Queue(INGESTION_QUEUE, { connection });
+const ingestionWorker = new Worker(
+  INGESTION_QUEUE,
+  async (job) => {
+    if (job.name === INGESTION_DRAIN_JOB) {
+      const lists = await drainListRequests(listOutbox, ingestionQueue);
+      const searches = await drainVersionSearches(
+        versionSearchOutbox,
+        ingestionQueue,
+      );
+      return { lists, searches };
+    }
+    if (job.name === INGESTION_SWEEP_JOB) {
+      const result = await handleIngestionSweepJob({
+        sweep: (now) => listMaintenance.sweep(now),
+      });
+      if (
+        result.timedOut > 0 ||
+        result.searchTimedOut > 0 ||
+        result.filesDeleted > 0
+      ) {
+        logger.info(result, 'ingestion sweep done');
+      }
+      return result;
+    }
+    if (job.name === SEARCH_VERSION_JOB) {
+      return handleSearchVersionJob(
+        job.data,
+        { process: (id, attempt) => versionSearch.process(id, attempt) },
+        { attempt: job.attemptsMade + 1, maxAttempts: job.opts.attempts ?? 3 },
+      );
+    }
+    if (job.name !== PROCESS_LIST_JOB) {
+      throw new Error(`Unknown ingestion job: ${job.name}`);
+    }
+    return handleProcessListJob(
+      job.data,
+      { process: (id, attempt) => listProcessing.process(id, attempt) },
+      {
+        attempt: job.attemptsMade + 1,
+        maxAttempts: job.opts.attempts ?? 3,
+      },
+    );
+  },
+  { connection, concurrency: 1 },
+);
+ingestionWorker.on('failed', (job, err) => {
+  logger.error({ jobId: job?.id, errorName: err.name }, 'ingestion job failed');
+});
+await ingestionQueue.upsertJobScheduler(
+  INGESTION_DRAIN_SCHEDULER_ID,
+  { every: INGESTION_DRAIN_EVERY_MS },
+  { name: INGESTION_DRAIN_JOB },
+);
+await ingestionQueue.upsertJobScheduler(
+  INGESTION_SWEEP_SCHEDULER_ID,
+  { every: INGESTION_SWEEP_EVERY_MS },
+  { name: INGESTION_SWEEP_JOB },
+);
+
 // Subscription lifecycle (HU-040): every minute, expire what ended, reactivate
 // what was renewed, warn the OWNERs 14 and 3 days ahead, and hand the full
 // reconciliations the API requested to the catalog queue.
@@ -361,6 +483,7 @@ await healthWorker.waitUntilReady();
 await catalogWorker.waitUntilReady();
 await searchWorker.waitUntilReady();
 await subscriptionWorker.waitUntilReady();
+await ingestionWorker.waitUntilReady();
 logger.info('connected to Redis');
 
 // Enqueue one example job so a fresh start shows the pipeline working.
@@ -375,6 +498,9 @@ async function shutdown(signal: string) {
   await catalogWorker.close();
   await searchWorker.close();
   await searchQueue.close();
+  await ingestionWorker.close();
+  await ingestionQueue.close();
+  await ocrEngine.close();
   await subscriptionWorker.close();
   await subscriptionQueue.close();
   await catalogQueue.close();

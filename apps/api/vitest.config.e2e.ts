@@ -29,6 +29,14 @@ export default defineConfig({
       // Credentials at rest (HU-031): test-only AES-256 key (32 bytes, base64).
       CREDENTIALS_ENCRYPTION_KEY:
         'ZGVudHN1cHBseS1lMmUtdGVzdC1vbmx5LWtleS0wMTI=',
+      // Private list storage (HU-016): the suites replace it with an in-memory
+      // fake; these values only let the real module be constructed (no
+      // connection is made, the bucket is never created automatically).
+      S3_ENDPOINT: 'http://localhost:9000',
+      S3_BUCKET: 'dentsupply-e2e',
+      S3_ACCESS_KEY_ID: 'e2e-access-key',
+      S3_SECRET_ACCESS_KEY: 'e2e-secret-key',
+      S3_FORCE_PATH_STYLE: 'true',
     },
   },
 });

@@ -367,7 +367,12 @@ describe('HU-029 Original inalterable', () => {
         'PUT /catalog-review/publications/:publicationId/normalization',
       ],
     );
-    expect(routes.filter((r) => /version|content|raw/i.test(r))).toEqual([]);
+    // The list versions of HU-022 (/lists/...) are unrelated to publications.
+    expect(
+      routes.filter(
+        (r) => !r.includes('/lists/') && /version|content|raw/i.test(r),
+      ),
+    ).toEqual([]);
   });
 
   it('ni siquiera un revisor puede alterar versiones o campos originales por la API', async () => {

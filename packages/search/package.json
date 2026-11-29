@@ -1,0 +1,35 @@
+{
+  "name": "@dentsupply/search",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "oxlint --type-aware src/",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dentsupply/catalog": "workspace:*",
+    "@dentsupply/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@dentsupply/tsconfig": "workspace:*",
+    "@types/node": "22.20.5",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2008",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

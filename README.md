@@ -146,6 +146,18 @@ Retention: the worker (`search.cleanup`, hourly, BullMQ repeatable job) deletes 
 
 Freshness: HU-034/HU-035 are not defined yet, so there is no age threshold. An offer is `stale` only when the latest finished sync of its source started after the offer was last verified and ended FAILED or PARTIAL. `coverage` is `partial` (with the names in `partialSources`) when a source involved in the results has such a sync.
 
+## Private lists: upload, extraction, review (task 08a: HU-016..HU-023)
+
+Backend and worker only (the screens are task 08b).
+
+- **Modules**: `packages/ingestion` (domain rules, extractors, ports and adapters, processing service), `apps/api/src/lists` (HTTP: upload, items, confirmation, versions) and `apps/worker/src/ingestion-jobs.ts` (BullMQ `ingestion` queue).
+- **Privacy**: every route is scoped to the caller (`ownerId`); another user, a clinic ADMIN included, gets the same 404 as a missing list. Only PROFESSIONAL accounts. All routes are registered in the isolation suite.
+- **Extraction without third parties**: XLSX, CSV, pasted text and text PDF use deterministic parsers; JPG/PNG/WEBP and scanned PDFs use local OCR (Tesseract compiled to WebAssembly through `tesseract.js`, Spanish model from `@tesseract.js-data/spa`). No system binary, no network and no external API: the OCR runs inside the worker process, so the worker image needs nothing besides `pnpm install`. PDF pages are rasterized with `pdfjs-dist` + `@napi-rs/canvas` (prebuilt binaries).
+- **Storage**: S3-compatible private bucket. `docker compose up -d rustfs` starts RustFS on `127.0.0.1:9000` (MinIO no longer publishes images). Set the `S3_*` variables of `.env.example`; `S3_AUTO_CREATE_BUCKET=true` creates the bucket at startup in development only. Download links are signed for 5 minutes after checking the owner.
+- **Flow**: the API stores the file, records a `list_processing_requests` row (outbox) and the worker drains it into the queue (job id = request id). Transient errors retry with exponential backoff up to 3 attempts; the 10-minute limit is enforced by a deadline in the run and by a sweep. Only the run holding the list's `processingToken` may write results, which makes runs idempotent and lets a delete cancel a run.
+- **Offer search of a confirmed version (HU-021)**: confirming only freezes the version and records a `version_search_requests` row in the same transaction; the worker runs `ingestion.search-version` with the shared engine of `packages/search` (same retries, token guard and 10-minute sweep). Poll `GET /lists/:id/versions/:n` for `searchStatus` (PENDING, RUNNING, DONE, PARTIAL, FAILED) and each item's `searchStatus`; `POST .../refresh-results` re-searches only unfinished items (or all when everything is DONE).
+- **Tests**: `pnpm --filter @dentsupply/ingestion test` (unit + real Tesseract and pdf.js; the real S3 test is skipped when the compose storage is down), `pnpm --filter @dentsupply/api test:e2e` (needs Postgres), `pnpm --filter @dentsupply/worker test:e2e` (needs Redis).
+
 ## Web (apps/web)
 
 Next.js 16 (App Router, Cache Components) with Tailwind and shadcn/ui (base-nova style). Pages are thin server components that render client **containers** (`src/features/*/*-container.tsx`: data fetching, API-error mapping, navigation) wrapping **presentational** components (forms, tables, views that only receive props). All UI copy is Spanish; every API error code maps to its message in one place (`src/lib/errors/messages.ts`), the typed API client lives in `src/lib/api/`.
