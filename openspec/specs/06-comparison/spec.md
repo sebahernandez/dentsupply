@@ -116,24 +116,54 @@ El sistema SHALL elegir para cada ítem la oferta elegible de menor costo total 
 - **THEN** ningún subtotal ni total suma despacho y cada proveedor muestra «despacho por confirmar con el proveedor»
 
 ### Requirement: HU-045 Menos proveedores
-El sistema SHALL cumplir: Maximizar cobertura y minimizar cantidad de proveedores; costo secundario y transparencia.
+El sistema SHALL elegir la combinación de proveedores que cubre más ítems con la menor cantidad de proveedores, usando el costo conocido solo como criterio secundario, y mostrar de forma transparente su cobertura, cantidad de proveedores, total y diferencia frente a la estrategia de menor costo.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Prioriza cobertura y luego cantidad de proveedores
+- **GIVEN** cinco ítems, un proveedor A con ofertas elegibles para los cinco y proveedores B y C que juntos los cubren con un total menor
+- **WHEN** se calcula la estrategia de menos proveedores
+- **THEN** elige solo a A, con 5 de 5 ítems cubiertos y 1 proveedor
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «menos proveedores»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: La cobertura gana sobre la cantidad de proveedores
+- **GIVEN** cinco ítems, un proveedor A que cubre cuatro y proveedores B y C que juntos cubren los cinco
+- **WHEN** se calcula la estrategia
+- **THEN** elige B y C, porque cubrir 5 de 5 prevalece sobre usar un solo proveedor
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: El costo desempata entre combinaciones equivalentes
+- **GIVEN** dos combinaciones de dos proveedores que cubren los mismos ítems con totales conocidos de 50.000 y 46.000
+- **WHEN** se calcula la estrategia
+- **THEN** elige la de 46.000; si los totales empatan, la de nombres de proveedores primeros en orden alfabético
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Precio por consultar también cubre
+- **GIVEN** un proveedor cuya única oferta elegible para un ítem tiene precio por consultar
+- **WHEN** se calcula la cobertura
+- **THEN** ese proveedor cubre el ítem, el ítem queda fuera del total conocido y el total advierte que está incompleto
+
+#### Scenario: Oferta más barata dentro de los proveedores elegidos
+- **GIVEN** una combinación elegida de A y B que ofrecen ambos un mismo ítem, A a 9.000 y B a 8.500 para la cantidad pedida
+- **WHEN** se asignan las ofertas
+- **THEN** el ítem toma la oferta de B según las reglas de HU-044
+
+#### Scenario: Agrupa por proveedor registrado
+- **GIVEN** dos ofertas de un mismo proveedor registrado provenientes de fuentes distintas
+- **WHEN** se cuentan los proveedores
+- **THEN** cuentan como un solo proveedor, aunque se muestren con fuentes distintas
+
+#### Scenario: Resultado aproximado con muchos proveedores
+- **GIVEN** una versión con más de 20 proveedores candidatos
+- **WHEN** se calcula la estrategia
+- **THEN** se usa un método aproximado y el resultado se rotula «resultado aproximado»
+- **AND** con 20 proveedores candidatos o menos el resultado es la combinación óptima exacta y no lleva ese rótulo
+
+#### Scenario: Transparencia frente a menor costo
+- **GIVEN** una ejecución con ambas estrategias calculadas
+- **WHEN** se muestra el resultado
+- **THEN** cada estrategia muestra su cantidad de proveedores, sus ítems cubiertos sobre el total y su total conocido
+- **AND** la de menos proveedores muestra la diferencia de costo frente a la de menor costo, por ejemplo «+12.400 con 3 proveedores menos»
+
+#### Scenario: Mismas reglas que menor costo
+- **GIVEN** ofertas no aprobadas, en otra moneda, con IVA mixto o con despacho por confirmar
+- **WHEN** se calcula la estrategia
+- **THEN** se aplican las mismas reglas de elegibilidad, moneda, IVA y despacho que en HU-044
 
 ### Requirement: HU-046 Alternativas
 El sistema SHALL cumplir: POSSIBLE/ALTERNATIVE requieren aprobación específica del profesional.
