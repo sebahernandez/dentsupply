@@ -166,24 +166,67 @@ El sistema SHALL elegir la combinación de proveedores que cubre más ítems con
 - **THEN** se aplican las mismas reglas de elegibilidad, moneda, IVA y despacho que en HU-044
 
 ### Requirement: HU-046 Alternativas
-El sistema SHALL cumplir: POSSIBLE/ALTERNATIVE requieren aprobación específica del profesional.
+El sistema SHALL exigir que el profesional apruebe explícitamente cada oferta POSSIBLE, ALTERNATIVE o sin clasificar para un ítem concreto de una versión antes de que participe en una comparación, sin crear equivalencias ni afectar el catálogo ni a otros usuarios.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Una oferta no aprobada no participa
+- **GIVEN** un ítem con una oferta POSSIBLE sin aprobar
+- **WHEN** se compara la versión
+- **THEN** la oferta se muestra como disponible para aprobar, pero no participa en ninguna estrategia
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «alternativas»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Aprobar una POSSIBLE
+- **GIVEN** un ítem con una oferta POSSIBLE
+- **WHEN** el titular la aprueba para ese ítem después de ver sus diferencias y evidencia
+- **THEN** la oferta participa en las comparaciones siguientes de esa versión solo para ese ítem
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Aprobar una ALTERNATIVE exige confirmación adicional
+- **GIVEN** un ítem con una oferta ALTERNATIVE
+- **WHEN** el titular intenta aprobarla
+- **THEN** se muestra el aviso de que no es equivalente y la aprobación solo se registra tras una confirmación adicional explícita
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Sin clasificar se trata como POSSIBLE
+- **GIVEN** un ítem con una oferta sin clasificar
+- **WHEN** se compara la versión
+- **THEN** la oferta solo participa si el titular la aprobó, igual que una POSSIBLE
+
+#### Scenario: La aprobación es por ítem
+- **GIVEN** una misma publicación POSSIBLE que aparece en dos ítems de la versión
+- **WHEN** el titular la aprueba para uno de ellos
+- **THEN** solo participa en ese ítem y en el otro sigue sin aprobar
+
+#### Scenario: Persiste al actualizar la búsqueda
+- **GIVEN** una oferta aprobada para un ítem
+- **WHEN** se actualiza la búsqueda de la versión y la oferta sigue entre los resultados
+- **THEN** la aprobación se mantiene y la oferta participa en la comparación siguiente
+
+#### Scenario: La oferta aprobada deja de estar disponible
+- **GIVEN** una oferta aprobada para un ítem
+- **WHEN** tras actualizar la búsqueda la oferta ya no aparece entre los resultados
+- **THEN** la aprobación queda sin efecto, se muestra «aprobada, ya no disponible» y no participa
+
+#### Scenario: No se traslada a una versión nueva
+- **GIVEN** una versión con ofertas aprobadas
+- **WHEN** el titular confirma una versión nueva de la lista
+- **THEN** la versión nueva no tiene aprobaciones y cada oferta POSSIBLE o ALTERNATIVE debe aprobarse otra vez
+
+#### Scenario: Revocar no altera ejecuciones anteriores
+- **GIVEN** una ejecución que usó una oferta aprobada
+- **WHEN** el titular revoca esa aprobación y vuelve a comparar
+- **THEN** la ejecución nueva no usa la oferta y la anterior conserva su resultado y las aprobaciones que usó
+
+#### Scenario: Sin efecto fuera de la versión
+- **GIVEN** una oferta aprobada por un profesional
+- **WHEN** otro usuario busca el mismo producto o el catálogo se recalcula
+- **THEN** la clasificación de la oferta no cambia y no se crea ninguna equivalencia
+
+#### Scenario: Registro de aprobaciones
+- **GIVEN** una aprobación o revocación
+- **WHEN** se registra
+- **THEN** queda constancia de quién la hizo, cuándo, el ítem, la oferta y su nivel
+
+#### Scenario: Recurso ajeno
+- **GIVEN** una versión de otro profesional
+- **WHEN** alguien intenta aprobar o revocar una oferta en ella
+- **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-047 Ajuste
 El sistema SHALL cumplir: Permitir cambiar proveedor y recalcular cobertura y subtotales.
