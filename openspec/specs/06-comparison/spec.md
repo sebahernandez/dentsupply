@@ -58,24 +58,62 @@ El sistema SHALL comparar solo una versión confirmada de una lista propia cuya 
 - **THEN** recibe el mismo 404 que ante una lista inexistente, sin revelar que existe
 
 ### Requirement: HU-044 Menor costo
-El sistema SHALL cumplir: Minimizar costo estimado conocido con unidades/envases válidos; declarar faltantes y despacho desconocido.
+El sistema SHALL elegir para cada ítem la oferta elegible de menor costo total conocido para la cantidad pedida, calculado en envases enteros, declarando los ítems sin ganador con su motivo y sin sumar despacho ni aplicar impuestos.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Elige la oferta de menor costo total
+- **GIVEN** un ítem que pide 2 cajas y dos ofertas EXACT de caja en CLP, una a 10.000 y otra a 9.500
+- **WHEN** se calcula la estrategia de menor costo
+- **THEN** gana la de 9.500 con un costo de 19.000 para ese ítem y el subtotal del proveedor lo incluye
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «menor costo»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Redondeo a envases enteros
+- **GIVEN** un ítem que pide 30 unidades y una oferta de cajas de 25 unidades a 8.000
+- **WHEN** se calcula su costo
+- **THEN** se necesitan 2 cajas, el costo es 16.000 y se muestra un sobrante de 20 unidades
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: El sobrante también se paga
+- **GIVEN** un ítem que pide 30 unidades, una oferta de cajas de 25 a 8.000 y otra de cajas de 50 a 14.000
+- **WHEN** se calcula la estrategia
+- **THEN** gana la caja de 50 con costo 14.000, porque las dos cajas de 25 cuestan 16.000
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Solo ofertas elegibles
+- **GIVEN** un ítem con una oferta EXACT a 10.000 y una POSSIBLE no aprobada a 7.000
+- **WHEN** se calcula la estrategia
+- **THEN** gana la EXACT y la POSSIBLE no participa hasta que el profesional la apruebe (HU-046)
+
+#### Scenario: Unidad no comparable
+- **GIVEN** un ítem que pide unidades y una oferta por caja sin unidades por envase conocidas
+- **WHEN** se calcula su costo
+- **THEN** el costo no es calculable, la oferta se muestra sin entrar al subtotal y, si no hay otra elegible, el ítem figura con el motivo «unidad no comparable»
+
+#### Scenario: Precio por consultar
+- **GIVEN** un ítem cuyas únicas ofertas elegibles tienen precio ausente, cero o negativo
+- **WHEN** se calcula la estrategia
+- **THEN** el ítem figura con «precio por consultar», queda fuera del subtotal y el total advierte que está incompleto
+
+#### Scenario: Ítems sin ganador
+- **GIVEN** ítems sin resultados, sin búsqueda o solo con alternativas no aprobadas
+- **WHEN** se calcula la estrategia
+- **THEN** cada uno figura sin ganador con su motivo y el total indica cuántos ítems faltan
+
+#### Scenario: Otra moneda
+- **GIVEN** un ítem con una oferta en CLP y otra en USD más barata en su moneda
+- **WHEN** se calcula la estrategia
+- **THEN** la oferta en USD se muestra como «otra moneda, no comparada», no compite ni entra al total, y gana la oferta en CLP
+
+#### Scenario: Mezcla de IVA
+- **GIVEN** ofertas ganadoras con IVA incluido, sin IVA y con IVA desconocido
+- **WHEN** se muestra el resultado
+- **THEN** cada línea indica su condición de IVA, no se aplica ninguna tasa y el total advierte que mezcla precios con y sin IVA
+
+#### Scenario: Desempate determinista
+- **GIVEN** dos ofertas elegibles con el mismo costo total
+- **WHEN** se calcula la estrategia
+- **THEN** gana la verificada más recientemente; si empatan, la de stock confirmado; si siguen empatadas, la del proveedor primero en orden alfabético, y el resultado es el mismo en cada ejecución
+
+#### Scenario: Despacho no sumado
+- **GIVEN** un resultado con ofertas de tres proveedores
+- **WHEN** se muestra el resultado
+- **THEN** ningún subtotal ni total suma despacho y cada proveedor muestra «despacho por confirmar con el proveedor»
 
 ### Requirement: HU-045 Menos proveedores
 El sistema SHALL cumplir: Maximizar cobertura y minimizar cantidad de proveedores; costo secundario y transparencia.
