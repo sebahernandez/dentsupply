@@ -44,6 +44,11 @@ const UNITS: Record<string, UnitDef> = {
   metros: { base: 'MM', factor: '1000' },
 };
 
+/** True when the (already folded) token is a convertible measure unit. */
+export function isKnownUnitToken(token: string): boolean {
+  return Object.hasOwn(UNITS, token);
+}
+
 /** Regex alternation of every unit token, longest first. */
 export const UNIT_ALTERNATION = Object.keys(UNITS)
   .sort((a, b) => b.length - a.length)

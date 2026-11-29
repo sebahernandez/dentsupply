@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parsePresentation, type Presentation } from './presentation.js';
+import {
+  parsePresentation,
+  recognizeUnit,
+  type Presentation,
+} from './presentation.js';
 
 type Expected = Partial<Presentation>;
 
@@ -370,4 +374,25 @@ describe('parsePresentation (reglas)', () => {
     const title = 'Caja 50 carpules 1,8 ml';
     expect(parsePresentation(title)).toEqual(parsePresentation(title));
   });
+});
+
+describe('recognizeUnit (unidad escrita sola, HU-025)', () => {
+  it.each([
+    ['cajas', 'caja', 'PACKAGING'],
+    ['Caja', 'caja', 'PACKAGING'],
+    ['UN', 'unidad', 'PACKAGING'],
+    ['uds.', 'unidad', 'PACKAGING'],
+    ['jeringas', 'jeringa', 'PACKAGING'],
+    ['KG', 'kg', 'MEASURE'],
+    ['ml', 'ml', 'MEASURE'],
+  ])('reconoce %s', (text, canonical, kind) => {
+    expect(recognizeUnit(text)).toEqual({ canonical, kind });
+  });
+
+  it.each(['', '   ', 'xyz', 'varios', '2-3', null, undefined])(
+    'no adivina %s',
+    (text) => {
+      expect(recognizeUnit(text)).toBeNull();
+    },
+  );
 });

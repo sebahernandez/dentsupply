@@ -1,6 +1,11 @@
 import { D } from './decimal.js';
 import type { BaseUnit, NeedsReviewReason } from './types.js';
-import { UNIT_ALTERNATION, parseDecimalToken, toBaseUnit } from './units.js';
+import {
+  UNIT_ALTERNATION,
+  isKnownUnitToken,
+  parseDecimalToken,
+  toBaseUnit,
+} from './units.js';
 
 /**
  * Deterministic parser for Spanish dental product titles ("Caja 50 carpules
@@ -326,4 +331,29 @@ export function parsePresentation(
     contentUnit,
     needsReview,
   };
+}
+
+export interface RecognizedUnit {
+  /** Canonical packaging word ("caja") or the folded measure token ("kg"). */
+  canonical: string;
+  kind: 'PACKAGING' | 'MEASURE';
+}
+
+/**
+ * Recognizes a unit written on its own (a "Unidad" column, "cajas", "kg")
+ * with the same packaging words and measure tokens HU-025 uses to read titles.
+ * Returns null when the text is not a known unit: callers must leave the
+ * field empty instead of guessing.
+ */
+export function recognizeUnit(
+  text: string | null | undefined,
+): RecognizedUnit | null {
+  const folded = fold(text ?? '')
+    .trim()
+    .replace(/\.$/, '');
+  if (folded === '') return null;
+  const word = wordFrom(folded);
+  if (word) return { canonical: word.canonical, kind: 'PACKAGING' };
+  if (isKnownUnitToken(folded)) return { canonical: folded, kind: 'MEASURE' };
+  return null;
 }
