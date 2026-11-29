@@ -328,24 +328,59 @@ El sistema SHALL generar desde la selección un borrador de solicitud de cotizac
 - **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-049 WhatsApp y correo
-El sistema SHALL cumplir: Abrir enlaces por acción del usuario; no afirmar enviado ni recibido.
+El sistema SHALL abrir el borrador en WhatsApp o en el correo del usuario solo por su acción, usando los canales registrados del proveedor, sin enviar nada desde el servidor y sin afirmar que el mensaje se envió o se recibió.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Abrir en WhatsApp
+- **GIVEN** un borrador para un proveedor con un WhatsApp registrado
+- **WHEN** el titular toca «Abrir en WhatsApp»
+- **THEN** se abre un enlace wa.me con el número del proveedor y el cuerpo del borrador como texto
+- **AND** se indica que revise y envíe desde WhatsApp y que DentSupply no sabe si el mensaje se envió
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «whatsapp y correo»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Abrir en el correo
+- **GIVEN** un borrador para un proveedor con un correo registrado
+- **WHEN** el titular toca «Abrir en correo»
+- **THEN** se abre un enlace mailto con la dirección, el asunto y el cuerpo del borrador
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Nada se abre ni se envía solo
+- **GIVEN** un borrador listo
+- **WHEN** el titular no toca ningún canal
+- **THEN** no se abre ningún enlace y el servidor no envía ningún mensaje al proveedor
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Varios canales del mismo tipo
+- **GIVEN** un proveedor con dos números de WhatsApp registrados
+- **WHEN** el titular elige abrir en WhatsApp
+- **THEN** se le pide elegir el número antes de abrir el enlace
+
+#### Scenario: Proveedor sin WhatsApp ni correo
+- **GIVEN** un proveedor que solo tiene teléfono y página de producto
+- **WHEN** el titular abre su borrador
+- **THEN** se muestran esos canales y «Copiar texto», sin inventar un WhatsApp ni un correo
+
+#### Scenario: Texto demasiado largo
+- **GIVEN** un borrador cuyo enlace supera 2.000 caracteres
+- **WHEN** el titular elige un canal
+- **THEN** se advierte que el texto puede cortarse y se ofrece copiarlo y abrir el canal sin texto
+
+#### Scenario: Copiar texto
+- **GIVEN** cualquier borrador
+- **WHEN** el titular toca «Copiar texto»
+- **THEN** el asunto y el cuerpo se copian al portapapeles
+
+#### Scenario: Nunca se muestra enviado
+- **GIVEN** un borrador abierto en uno o más canales
+- **WHEN** se muestra en cualquier pantalla
+- **THEN** no figura como enviado ni recibido
+
+#### Scenario: Registro privado de apertura
+- **GIVEN** un titular que abrió el borrador en WhatsApp
+- **WHEN** vuelve al borrador
+- **THEN** ve «abriste WhatsApp el» con fecha y hora
+- **AND** ese registro no lo ve nadie más, no se comparte con el proveedor y no se usa para métricas ni agregación
+
+#### Scenario: Recurso ajeno
+- **GIVEN** un borrador de otro profesional
+- **WHEN** alguien intenta obtener sus enlaces o su registro de apertura
+- **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-050 Historial
 El sistema SHALL cumplir: Guardar snapshot de ofertas y resultados; acceso privado; recálculo genera nueva ejecución.
