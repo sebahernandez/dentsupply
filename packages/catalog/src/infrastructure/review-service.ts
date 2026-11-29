@@ -336,7 +336,12 @@ export class ReviewService {
         matchState: true,
         reports: { where: { resolvedAt: null }, orderBy: { createdAt: 'asc' } },
         matchLinks: {
-          orderBy: { validFrom: 'desc' },
+          // Current link first even when it shares validFrom (ms) with the
+          // link it replaced; then newest first.
+          orderBy: [
+            { validTo: { sort: 'desc', nulls: 'first' } },
+            { validFrom: 'desc' },
+          ],
           include: {
             variant: { select: { id: true, key: true } },
             decidedBy: { select: { id: true, name: true } },

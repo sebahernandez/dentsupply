@@ -273,6 +273,36 @@ describe('HU-029 Corregir una asociación', () => {
     });
   });
 
+  it('el vínculo vigente va primero aunque comparta validFrom con el anterior', async () => {
+    const id = await importAndMatch('c3-tie', {
+      title: 'Resina Ejemplo Flow A2 jeringa 4 g',
+    });
+    await h.review.setLink(reviewer.id, id, {
+      variantId: null,
+      reason: 'No es una resina de esta línea',
+    });
+    // Force the tie that fast runners produce within one millisecond. The
+    // closed link is rewritten last so that, on a tie, storage order alone
+    // would return it first.
+    const tie = new Date('2026-01-01T00:00:00.000Z');
+    await h.prisma.publicationMatchLink.updateMany({
+      where: { publicationId: id, validTo: null },
+      data: { validFrom: tie },
+    });
+    await h.prisma.publicationMatchLink.updateMany({
+      where: { publicationId: id, validTo: { not: null } },
+      data: { validFrom: tie },
+    });
+    const detail = await h.review.getPublication(id);
+    expect(detail.links).toHaveLength(2);
+    expect(detail.links[0]).toMatchObject({
+      validTo: null,
+      variant: null,
+      level: null,
+    });
+    expect(detail.links[1]!.validTo).not.toBeNull();
+  });
+
   it('rechaza una variante inexistente o desactivada y una publicación inexistente', async () => {
     const id = await importAndMatch('c4', {
       title: 'Resina Ejemplo Flow A2 jeringa 4 g',
