@@ -278,24 +278,54 @@ El sistema SHALL permitir al titular ajustar, en una selección editable asociad
 - **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-048 Borradores RFQ
-El sistema SHALL cumplir: Crear borrador editable por proveedor sin compra ni envío automático.
+El sistema SHALL generar desde la selección un borrador de solicitud de cotización editable por cada proveedor con ítems asignados, sin compra, sin envío automático, sin precios vistos y sin datos del usuario.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Un borrador por proveedor
+- **GIVEN** una selección con ítems asignados a los proveedores A y B y un ítem sin asignar
+- **WHEN** el titular genera los borradores
+- **THEN** se crea un borrador para A y otro para B, cada uno con sus ítems, y el ítem sin asignar no aparece en ninguno
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «borradores rfq»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Contenido del texto generado
+- **GIVEN** un ítem «Resina A2» asignado a una publicación «Resina Ejemplo Flow A2 4 g» con código RX-12, marca conocida y 2 cajas necesarias
+- **WHEN** se genera el borrador
+- **THEN** el texto incluye un saludo y la solicitud de cotización, la línea con la descripción del usuario, el título, el código, la marca y «2 cajas»
+- **AND** al final pide confirmar precio, IVA, disponibilidad, costo de despacho y plazo de entrega
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Precio por consultar incluido
+- **GIVEN** un ítem asignado cuya oferta tiene precio por consultar
+- **WHEN** se genera el borrador de su proveedor
+- **THEN** el ítem aparece en el borrador como cualquier otro
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Sin precios ni datos del usuario
+- **GIVEN** una selección con precios conocidos y un usuario con nombre y clínica registrados
+- **WHEN** se genera un borrador
+- **THEN** el texto no incluye los precios vistos en la plataforma ni el nombre, la clínica o los datos de contacto del usuario
+
+#### Scenario: Edición libre con guardado automático
+- **GIVEN** un borrador generado
+- **WHEN** el titular edita su asunto o su cuerpo
+- **THEN** los cambios se guardan automáticamente y se conservan al volver a abrirlo
+
+#### Scenario: La selección cambia después
+- **GIVEN** borradores generados y editados
+- **WHEN** el titular cambia la selección
+- **THEN** los borradores no se sobrescriben y se marcan «la selección cambió»
+- **AND** regenerarlos exige confirmar la advertencia de que se pierden las ediciones
+
+#### Scenario: Vocabulario sin ecommerce
+- **GIVEN** cualquier borrador generado
+- **WHEN** se revisa su texto
+- **THEN** habla de «solicitud de cotización» y no contiene «pedido», «compra» ni «orden»
+
+#### Scenario: Nunca figura como enviado
+- **GIVEN** un borrador generado
+- **WHEN** se muestra en cualquier pantalla
+- **THEN** no figura como enviado y no se envía nada sin una acción del usuario (HU-049)
+
+#### Scenario: Recurso ajeno
+- **GIVEN** un borrador de otro profesional
+- **WHEN** alguien intenta verlo, editarlo o regenerarlo
+- **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-049 WhatsApp y correo
 El sistema SHALL cumplir: Abrir enlaces por acción del usuario; no afirmar enviado ni recibido.
