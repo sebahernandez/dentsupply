@@ -229,24 +229,53 @@ El sistema SHALL exigir que el profesional apruebe explícitamente cada oferta P
 - **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-047 Ajuste
-El sistema SHALL cumplir: Permitir cambiar proveedor y recalcular cobertura y subtotales.
+El sistema SHALL permitir al titular ajustar, en una selección editable asociada a una ejecución, la oferta de cada ítem entre las elegibles de esa ejecución, recalculando al instante cobertura y subtotales, sin modificar la ejecución.
 
-**Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
+#### Scenario: Crear una selección desde una estrategia
+- **GIVEN** una ejecución con ambas estrategias calculadas
+- **WHEN** el titular elige la estrategia de menos proveedores como punto de partida
+- **THEN** se crea una selección asociada a la ejecución con las ofertas de esa estrategia y la ejecución conserva ambas estrategias sin cambios
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «ajuste»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Una selección por ejecución
+- **GIVEN** una ejecución que ya tiene una selección
+- **WHEN** el titular vuelve a elegir un punto de partida
+- **THEN** se le ofrece reiniciar la selección existente desde la estrategia elegida y no se crea una segunda
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Cambiar el proveedor de un ítem
+- **GIVEN** una selección donde un ítem usa la oferta de A a 9.000 y la ejecución tiene otra oferta elegible de B a 9.800
+- **WHEN** el titular cambia el ítem a la oferta de B
+- **THEN** se recalculan al instante la cobertura, la cantidad de proveedores, los subtotales de A y B y el total con las reglas de HU-044
+- **AND** la línea queda marcada como ajustada manualmente
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Dejar un ítem sin asignar
+- **GIVEN** un ítem asignado en la selección
+- **WHEN** el titular lo deja sin asignar
+- **THEN** sale de los subtotales y la cobertura indica un ítem menos cubierto
+
+#### Scenario: Solo ofertas elegibles en la ejecución
+- **GIVEN** una oferta POSSIBLE no aprobada en esa ejecución, o una oferta que no estaba en ella
+- **WHEN** el titular intenta asignarla a un ítem
+- **THEN** se rechaza, indicando que para usar una alternativa aprobada después debe comparar otra vez
+
+#### Scenario: Volver a la sugerencia o reiniciar
+- **GIVEN** una selección con ítems ajustados
+- **WHEN** el titular vuelve a la sugerencia en un ítem o reinicia la selección
+- **THEN** el ítem, o todos, recuperan la oferta de la estrategia de partida y pierden la marca de ajuste
+
+#### Scenario: Cantidades fijas
+- **GIVEN** una selección
+- **WHEN** el titular intenta cambiar la cantidad de un ítem
+- **THEN** no se permite; para cambiar cantidades debe crear una versión nueva de la lista
+
+#### Scenario: Conflicto entre pestañas
+- **GIVEN** la misma selección abierta en dos pestañas
+- **WHEN** la segunda guarda un cambio sobre una copia desactualizada
+- **THEN** recibe un aviso de conflicto y el cambio de la primera se conserva
+
+#### Scenario: Recurso ajeno
+- **GIVEN** una selección de otro profesional
+- **WHEN** alguien intenta verla o modificarla
+- **THEN** recibe el mismo 404 que ante una lista inexistente
 
 ### Requirement: HU-048 Borradores RFQ
 El sistema SHALL cumplir: Crear borrador editable por proveedor sin compra ni envío automático.
