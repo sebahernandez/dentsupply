@@ -1,0 +1,18 @@
+# ggshield configuration (local scans and pre-commit hooks).
+# Only known test/dev placeholder values are ignored, by SHA256 of the value,
+# so a real secret in the same files is still reported. Incidents raised by
+# the GitGuardian GitHub App are resolved in the GitGuardian dashboard.
+version: 2
+secret:
+  ignored_matches:
+    # Test-only AES-256 key in apps/api/vitest.config.e2e.ts and
+    # apps/web/playwright.config.ts (decodes to "dentsupply-e2e-test-only-key-012").
+    - name: e2e credentials encryption key
+      match: dc554c165a0873540ac0f4b39b02fd6890b05d049560e2252595a486b6481874
+    # Local/CI Postgres password in docker-compose.yml and .github/workflows/ci.yml.
+    - name: local postgres password
+      match: 4f178d3f294a151f3b55cc463481a4e8f4ad5d7049836b42f457674285a6551e
+    # Local/CI RustFS secret key in docker-compose.yml, .github/workflows/ci.yml
+    # and test configs.
+    - name: local rustfs secret key
+      match: e3ad7bc34f9d191868222835a04f9704bf64da045a8e81dd866132ae8c1f8ce1
