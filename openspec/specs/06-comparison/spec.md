@@ -75,6 +75,16 @@ El sistema SHALL elegir para cada ítem la oferta elegible de menor costo total 
 - **WHEN** se calcula la estrategia
 - **THEN** gana la caja de 50 con costo 14.000, porque las dos cajas de 25 cuestan 16.000
 
+#### Scenario: Ítem con varias variantes sin elegir
+- **GIVEN** un ítem cuya búsqueda guardada devuelve dos variantes del catálogo, por ejemplo la misma resina en tonos A2 y A3, y el profesional no eligió ninguna
+- **WHEN** se calcula la estrategia
+- **THEN** el ítem no participa, figura sin ganador con el motivo «elegir variante» y ninguna de sus ofertas entra al total
+
+#### Scenario: Compiten solo las variantes elegidas
+- **GIVEN** un ítem con variantes A2 de 2 g y A2 de 4 g, ambas elegidas como aceptables, y una variante A3 no elegida
+- **WHEN** se calcula la estrategia
+- **THEN** compiten las ofertas de las dos variantes elegidas con las reglas de envases y costo, y las de A3 no participan
+
 #### Scenario: Solo ofertas elegibles
 - **GIVEN** un ítem con una oferta EXACT a 10.000 y una POSSIBLE no aprobada a 7.000
 - **WHEN** se calcula la estrategia
@@ -217,6 +227,21 @@ El sistema SHALL exigir que el profesional apruebe explícitamente cada oferta P
 - **GIVEN** una oferta aprobada por un profesional
 - **WHEN** otro usuario busca el mismo producto o el catálogo se recalcula
 - **THEN** la clasificación de la oferta no cambia y no se crea ninguna equivalencia
+
+#### Scenario: Elegir variantes de un ítem
+- **GIVEN** un ítem cuya búsqueda guardada devuelve más de una variante
+- **WHEN** el titular elige una o más variantes como aceptables para ese ítem
+- **THEN** la elección vale para las comparaciones siguientes de esa versión y queda registrado quién la hizo y cuándo
+
+#### Scenario: La elección de variante sigue el ciclo de las aprobaciones
+- **GIVEN** un ítem con variantes elegidas
+- **WHEN** se actualiza la búsqueda, se confirma una versión nueva o el titular cambia la elección
+- **THEN** la elección se mantiene al actualizar (una variante elegida que deja de aparecer queda sin efecto y se avisa), no pasa a la versión nueva, y el cambio solo afecta comparaciones posteriores, mientras cada ejecución conserva las elecciones que usó
+
+#### Scenario: Una sola variante no requiere elección
+- **GIVEN** un ítem cuya búsqueda guardada devuelve una sola variante
+- **WHEN** se compara la versión
+- **THEN** sus ofertas participan sin pedir ninguna elección
 
 #### Scenario: Registro de aprobaciones
 - **GIVEN** una aprobación o revocación
