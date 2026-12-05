@@ -189,20 +189,53 @@ El sistema SHALL cumplir: Ver apariciones de productos solo agregadas con umbral
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «analítica agregada»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Aparición en búsqueda interactiva
+- **GIVEN** una búsqueda interactiva (HU-001), anónima o con sesión de una cuenta que no es SUPPLIER
+- **WHEN** devuelve publicaciones de un proveedor
+- **THEN** cada publicación devuelta suma una aparición en el contador de su semana (lunes a domingo, America/Santiago)
+- **AND** no se guarda usuario, consulta, IP, hora ni región.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Actividad que no cuenta
+- **GIVEN** búsquedas de ítems de listas privadas, comparaciones, borradores de RFQ o búsquedas de cuentas SUPPLIER
+- **WHEN** devuelven publicaciones de un proveedor
+- **THEN** no suman apariciones ni personas distintas.
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Personas distintas sin identidad persistente
+- **GIVEN** búsquedas de una semana que devuelven una publicación
+- **WHEN** se cuentan las personas distintas
+- **THEN** se estiman con un HyperLogLog en Redis sobre un identificador anonimizado con una sal semanal
+- **AND** al cerrar la semana se guarda solo el número y se descartan el HyperLogLog y la sal.
+
+#### Scenario: Semana sobre el umbral
+- **GIVEN** una publicación buscada por al menos 5 personas distintas en una semana cerrada
+- **WHEN** un miembro del proveedor con suscripción vigente abre la analítica
+- **THEN** ve la cantidad de apariciones de esa semana.
+
+#### Scenario: Semana bajo el umbral
+- **GIVEN** una publicación buscada por menos de 5 personas distintas en una semana
+- **WHEN** un miembro abre la analítica
+- **THEN** ve «menos de 5» en lugar del número
+- **AND** el total semanal del proveedor sigue la misma regla.
+
+#### Scenario: Lo que la analítica nunca muestra
+- **GIVEN** cualquier miembro de un proveedor
+- **WHEN** consulta la analítica o su API
+- **THEN** solo recibe conteos semanales de las últimas 12 semanas por publicación y en total, sin términos buscados, identidades, clínicas ni posiciones en búsquedas puntuales.
+
+#### Scenario: Conteo fallido
+- **GIVEN** que Redis no responde al registrar apariciones
+- **WHEN** se ejecuta una búsqueda
+- **THEN** la búsqueda responde igual y la semana afectada se muestra como «datos incompletos», sin estimar valores.
+
+#### Scenario: Sin efecto en el orden
+- **GIVEN** publicaciones con distinta cantidad de apariciones
+- **WHEN** se ordena una búsqueda
+- **THEN** las apariciones no influyen en el orden ni en la clasificación.
+
+#### Scenario: Acceso a la analítica
+- **GIVEN** un miembro sin suscripción vigente, o un miembro del proveedor A que pide la analítica del proveedor B
+- **WHEN** pide la analítica
+- **THEN** el backend la rechaza sin suscripción vigente y responde 404 para el otro proveedor.
 
 ### Requirement: HU-056 Vencimiento
 El sistema SHALL cumplir: Suspender funciones privadas y sincronización; históricos no vigentes; fuente pública independiente si permitida.
