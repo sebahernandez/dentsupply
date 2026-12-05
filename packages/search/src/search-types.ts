@@ -23,8 +23,17 @@ export type DataOrigin = 'SUPPLIER_STORE' | 'PUBLIC_SITE';
 export interface OfferView {
   publicationId: string;
   title: string | null;
+  /**
+   * Registered supplier (HU-045): comparisons group by this id, never by the
+   * displayed name. Absent only in searches stored before it existed.
+   */
+  supplierId: string;
   supplierName: string;
   sourceName: string;
+  /** SKU, manufacturer code or GTIN of the publication, as declared. */
+  code: string | null;
+  /** Brand name when the brand is known (matched or corrected), else null. */
+  brand: string | null;
   /**
    * SUPPLIER_STORE: read from the supplier's own store through its
    * authorized integration or an import file it supplied. PUBLIC_SITE: read

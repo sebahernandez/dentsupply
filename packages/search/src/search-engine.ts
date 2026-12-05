@@ -49,6 +49,8 @@ const MAX_ALTERNATIVES = 10;
 const PUBLICATION_INCLUDE = {
   offer: true,
   supplier: { select: { id: true, name: true } },
+  brand: { select: { name: true } },
+  overrideBrand: { select: { name: true } },
   source: {
     select: { id: true, name: true, kind: true, isPrivateIntegration: true },
   },
@@ -587,8 +589,11 @@ export class CatalogSearchEngine {
     return {
       publicationId: pub.id,
       title: pub.title,
+      supplierId: pub.supplierId,
       supplierName: pub.supplier.name,
       sourceName: pub.source.name,
+      code,
+      brand: pub.overrideBrand?.name ?? pub.brand?.name ?? null,
       dataOrigin: dataOriginOf(pub.source.kind),
       level,
       preselectable: level === 'EXACT',
