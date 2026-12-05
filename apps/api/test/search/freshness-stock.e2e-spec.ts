@@ -9,6 +9,18 @@ const HOUR_MS = 3_600_000;
 // A quantity that cannot be mistaken for anything else in a JSON body.
 const QTY = 7391;
 
+/**
+ * The body as text, without UUIDs and timestamps: their digits could contain
+ * the quantity by chance and make the "not exposed" check flaky.
+ */
+const withoutIds = (body: unknown): string =>
+  JSON.stringify(body)
+    .replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      '<id>',
+    )
+    .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, '<date>');
+
 interface OfferBody {
   title: string | null;
   sourceName: string;
@@ -332,7 +344,7 @@ describe('HU-034 Precios y HU-035 Stock en la búsqueda', () => {
   describe('HU-035 Cantidad no expuesta', () => {
     it('un stock confirmado con cantidad conocida se muestra como disponibilidad, sin la cantidad exacta', async () => {
       const res = await search();
-      const body = JSON.stringify(res.body);
+      const body = withoutIds(res.body);
       expect(body).not.toContain(String(QTY));
       expect(body).not.toContain(String(QTY + 1));
       expect(body).not.toMatch(
@@ -352,7 +364,7 @@ describe('HU-034 Precios y HU-035 Stock en la búsqueda', () => {
     it('un visitante anónimo tampoco la recibe', async () => {
       const res = await anonSearch(t, { query: 'resina' }, { ip: freshIp() });
       expect(res.status).toBe(200);
-      const body = JSON.stringify(res.body);
+      const body = withoutIds(res.body);
       expect(body).not.toContain(String(QTY));
       expect(body).not.toMatch(/stockQuantity|stockReported/);
     });
