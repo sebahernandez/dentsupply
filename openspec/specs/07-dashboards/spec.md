@@ -425,17 +425,35 @@ El sistema SHALL cumplir: No exponer documentos, búsquedas, listas o RFQ privad
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «aislamiento»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Cuentas de proveedor sin acceso a recursos privados
+- **GIVEN** una cuenta de proveedor con cualquier rol
+- **WHEN** intenta acceder a documentos, cargas, listas, versiones, comparaciones, aprobaciones, selecciones, borradores de RFQ o historial de búsqueda de un profesional
+- **THEN** el backend rechaza el acceso sin revelar datos ni la existencia del recurso.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Único dato derivado para proveedores
+- **GIVEN** profesionales que usan la plataforma
+- **WHEN** un proveedor consulta cualquier información derivada de ese uso
+- **THEN** solo recibe la analítica agregada de HU-055.
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Administrador de clínica
+- **GIVEN** un ADMIN de clínica y un recurso privado de un miembro de su clínica
+- **WHEN** intenta acceder a ese recurso
+- **THEN** el backend responde 404.
+
+#### Scenario: Staff de plataforma sin acceso a datos privados
+- **GIVEN** una cuenta con rol PLATFORM_ADMIN o CATALOG_REVIEWER
+- **WHEN** intenta acceder a documentos, listas, comparaciones, RFQ o búsquedas de un profesional
+- **THEN** el backend responde 404
+- **AND** no existe ninguna ruta, pantalla ni suplantación de usuario que lo permita.
+
+#### Scenario: Documentos originales solo para su dueño
+- **GIVEN** un documento original cargado por un profesional
+- **WHEN** cualquier otra cuenta intenta obtenerlo
+- **THEN** el backend responde 404
+- **AND** el documento se sirve solo a través de la API con verificación del dueño, sin enlaces públicos ni firmados para terceros.
+
+#### Scenario: Regresión de aislamiento
+- **GIVEN** una ruta privada de profesionales
+- **WHEN** se ejecuta el harness de aislamiento
+- **THEN** la ruta debe declarar casos con una cuenta de proveedor, un ADMIN de clínica y staff de plataforma
+- **AND** la prueba falla si una ruta privada nueva no los declara.
