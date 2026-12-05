@@ -385,20 +385,40 @@ El sistema SHALL cumplir: Registrar roles, aprobaciones, suscripciones y errores
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «auditoría»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Eventos registrados
+- **GIVEN** invitaciones, cambios de rol y salidas de miembros, decisiones sobre solicitudes de proveedor, períodos de suscripción, cambios de estado de fuentes, sincronizaciones manuales, conexiones, desconexiones y reconexiones de integraciones, correcciones de catálogo y errores de sincronización
+- **WHEN** ocurren
+- **THEN** cada uno queda registrado con actor, fecha, acción, resultado, objetivo y metadatos.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Sin secretos en la auditoría
+- **GIVEN** cualquier evento de auditoría
+- **WHEN** se guardan sus metadatos
+- **THEN** no contienen tokens, claves, contraseñas ni contenido original
+- **AND** los errores de sincronización guardan solo sus códigos
+- **AND** un test recorre los metadatos de todos los tipos de evento y falla si aparece un campo sensible.
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Auditoría de plataforma
+- **GIVEN** un PLATFORM_ADMIN
+- **WHEN** consulta la auditoría de plataforma con filtros por fecha, acción y objetivo
+- **THEN** ve, paginados de a 50, solo eventos de plataforma y proveedores
+- **AND** nunca eventos sobre documentos, listas, comparaciones, RFQ o búsquedas de profesionales.
+
+#### Scenario: Auditoría del proveedor para OWNER
+- **GIVEN** un OWNER de un proveedor
+- **WHEN** consulta la auditoría de su proveedor
+- **THEN** ve, paginados de a 50, los eventos de miembros, roles, integraciones y suscripción de su proveedor de los últimos 90 días
+- **AND** las acciones del staff aparecen como «Staff de DentSupply», sin identificar a la persona.
+
+#### Scenario: Acceso denegado a la auditoría
+- **GIVEN** un MANAGER o VIEWER, un OWNER que pide la auditoría de otro proveedor, o una cuenta sin rol PLATFORM_ADMIN que pide la auditoría de plataforma
+- **WHEN** consulta la auditoría
+- **THEN** el backend responde 403 al MANAGER o VIEWER y 404 en los demás casos, sin revelar datos.
+
+#### Scenario: Eventos inmutables
+- **GIVEN** un evento de auditoría guardado
+- **WHEN** se intenta modificarlo o borrarlo
+- **THEN** un trigger de base de datos lo impide
+- **AND** la única modificación permitida es anonimizar al actor cuando se elimina su cuenta.
 
 ### Requirement: HU-060 Aislamiento
 El sistema SHALL cumplir: No exponer documentos, búsquedas, listas o RFQ privados a proveedores ni administradores de clínicas.
