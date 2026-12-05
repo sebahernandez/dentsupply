@@ -280,7 +280,7 @@ describe('HU-030 Fuentes', () => {
         .expect(409);
     });
 
-    it('una fuente pública pausada no se reanuda con la evidencia vencida', async () => {
+    it('una fuente pública pausada con la evidencia vencida queda pendiente de verificación (HU-058)', async () => {
       const id = await activePublic();
       await admin
         .req('post', `/platform/sources/${id}/pause`, { reason: 'Pausa' })
@@ -299,8 +299,8 @@ describe('HU-030 Fuentes', () => {
       });
       const res = await admin
         .req('post', `/platform/sources/${id}/resume`, { reason: 'Seguimos' })
-        .expect(409);
-      expect(res.body.code).toBe('EVIDENCE_REQUIRED');
+        .expect(200);
+      expect(res.body.source.status).toBe('PENDING_VERIFICATION');
     });
   });
 

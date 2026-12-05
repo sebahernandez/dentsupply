@@ -77,6 +77,9 @@ export interface IdBundle {
   /** ...an ACTIVE one to pause, and a PAUSED one to resume. */
   pauseSourceId: string;
   resumeSourceId: string;
+  /** An ACTIVE source the admin revokes and one it syncs now (HU-058). */
+  revokeSourceId: string;
+  syncSourceId: string;
   /** A PENDING supplier request of `supplier.requester`. */
   supplierRequestId: string;
   /** PENDING requests the platform admin approves / rejects (HU-039). */
@@ -182,7 +185,36 @@ export interface IsolationEndpoint {
   readableByOwner?: boolean;
   /** platform-admin: status the admin gets (default 200). */
   adminStatus?: number;
+  /**
+   * HU-060: required on every professional-private route (owner-resource,
+   * owner-list, self-only, tenant). Declares what a SUPPLIER account, a clinic
+   * ADMIN who is not the owner, and platform staff (PLATFORM_ADMIN and
+   * CATALOG_REVIEWER) get. `route-coverage` fails when it is missing.
+   */
+  privateCases?: PrivateCases;
 }
+
+/**
+ * Expected outcome for a foreign actor on a private route: an exact status
+ * (404 for a private resource, 403 for a refused account type) or `own-data`
+ * when the route only ever acts on the caller's own data (no 5xx, nothing of
+ * A in the response, A's state unchanged).
+ */
+export type PrivateOutcome = number | 'own-data';
+
+export interface PrivateCases {
+  supplier: PrivateOutcome;
+  clinicAdmin: PrivateOutcome;
+  staff: PrivateOutcome;
+}
+
+/** The kinds of route that hold a professional's private data. */
+export const PRIVATE_KINDS: readonly EndpointKind[] = [
+  'owner-resource',
+  'owner-list',
+  'self-only',
+  'tenant',
+];
 
 /** Minimal catalog rows: one active publication and one canonical variant. */
 export async function createCatalogFixture(
@@ -490,6 +522,22 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       domain: 'por-reanudar.example.test',
     },
   });
+  const revokeSource = await t.prisma.source.create({
+    data: {
+      supplierId: alfa.supplierId,
+      name: 'Fuente por revocar',
+      kind: 'FILE_IMPORT',
+      domain: 'por-revocar.example.test',
+    },
+  });
+  const syncSource = await t.prisma.source.create({
+    data: {
+      supplierId: alfa.supplierId,
+      name: 'Fuente por sincronizar',
+      kind: 'FILE_IMPORT',
+      domain: 'por-sincronizar.example.test',
+    },
+  });
   const supplierInvite = await inviteToSupplier(
     t,
     alfaOwner,
@@ -515,6 +563,8 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     publicSourceId: publicSource.id,
     pauseSourceId: pauseSource.id,
     resumeSourceId: resumeSource.id,
+    revokeSourceId: revokeSource.id,
+    syncSourceId: syncSource.id,
     supplierRequestId,
     approveRequestId,
     rejectRequestId,
@@ -581,6 +631,8 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       publicSourceId: randomUUID(),
       pauseSourceId: randomUUID(),
       resumeSourceId: randomUUID(),
+      revokeSourceId: randomUUID(),
+      syncSourceId: randomUUID(),
       supplierRequestId: randomUUID(),
       approveRequestId: randomUUID(),
       rejectRequestId: randomUUID(),
@@ -807,11 +859,14 @@ function expectNoSecrets(
   body: unknown,
   world: IsolationWorld,
   includeIdentity = true,
+  /** The caller: their own name, email and id are theirs to read. */
+  caller?: Actor,
 ): void {
   const text = JSON.stringify(body);
-  const needles = includeIdentity
-    ? [...world.secrets, ...world.identity]
-    : world.secrets;
+  const own = caller ? [caller.email, caller.name, caller.userId] : [];
+  const needles = (
+    includeIdentity ? [...world.secrets, ...world.identity] : world.secrets
+  ).filter((needle) => !own.includes(needle));
   for (const secret of needles) {
     expect(text, `response leaks ${secret}`).not.toContain(secret);
   }
@@ -1026,6 +1081,8 @@ export async function assertIsolated(
     }
   }
 
+  await assertPrivateCases(endpoint, world);
+
   expect(await snapshot(world), `${endpoint.route} changed state`).toBe(before);
 
   if (endpoint.kind === 'platform-admin') {
@@ -1041,5 +1098,51 @@ export async function assertIsolated(
     expect(res.status, `${endpoint.route} as reviewer`).toBe(
       endpoint.reviewerStatus ?? 200,
     );
+  }
+}
+
+/**
+ * HU-060: a SUPPLIER account, a clinic ADMIN who does not own the data and
+ * platform staff (PLATFORM_ADMIN, CATALOG_REVIEWER) must not reach a
+ * professional's private resource. Staff never reads private data: they get
+ * the same 404 as anyone else. For `tenant` routes the data is A's own clinic,
+ * where B (ADMIN of the shared clinic) is an outsider.
+ */
+async function assertPrivateCases(
+  endpoint: IsolationEndpoint,
+  world: IsolationWorld,
+): Promise<void> {
+  if (!PRIVATE_KINDS.includes(endpoint.kind)) return;
+  const cases = endpoint.privateCases;
+  expect(cases, `${endpoint.route} declares no privateCases`).toBeDefined();
+  const ids = endpoint.kind === 'tenant' ? world.aOnly : world.shared;
+  const groups: [keyof PrivateCases, Actor[]][] = [
+    ['supplier', [world.supplier.owner, world.supplier.viewer]],
+    ['clinicAdmin', [world.b]],
+    ['staff', [world.supplier.admin, world.reviewer]],
+  ];
+  for (const [who, actors] of groups) {
+    const expected = cases![who];
+    for (const actor of actors) {
+      const res = await send(actor, endpoint, ids, world);
+      const label = `${endpoint.route} as ${who}`;
+      if (expected === 'own-data') {
+        expect(
+          res.status < 500 || res.status === 503,
+          `${label} -> ${res.status}`,
+        ).toBe(true);
+        expectNoSecrets(res.body, world, true, actor);
+        continue;
+      }
+      expect(res.status, label).toBe(expected);
+      expectNoSecrets(res.body, world, true, actor);
+      if (expected === 404) {
+        // Indistinguishable from a resource that does not exist.
+        const ghost = await send(actor, endpoint, world.ghost, world);
+        expect(res.body, `${label} differs from a missing resource`).toEqual(
+          ghost.body,
+        );
+      }
+    }
   }
 }

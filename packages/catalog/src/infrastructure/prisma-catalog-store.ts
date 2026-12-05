@@ -179,6 +179,15 @@ export class PrismaCatalogRepository implements CatalogRepository {
         ...finish.counts,
       },
     });
+    if (finish.itemErrors && finish.itemErrors.length > 0) {
+      await this.db.syncRunItemError.createMany({
+        data: finish.itemErrors.map((item) => ({
+          syncRunId: runId,
+          ref: item.ref.slice(0, 300),
+          code: item.code.slice(0, 100),
+        })),
+      });
+    }
   }
 
   async lockSupplierStatus(

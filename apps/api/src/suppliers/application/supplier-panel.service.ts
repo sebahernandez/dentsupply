@@ -6,7 +6,14 @@ import type {
   SupplierPlatform,
   SupplierRole,
 } from '@dentsupply/db';
-import { SupplierSuspensionService } from '@dentsupply/catalog';
+import {
+  integrationHealth,
+  SupplierSuspensionService,
+} from '@dentsupply/catalog';
+import {
+  CLOCK,
+  type Clock,
+} from '../../clinics/application/ports/clock.port.js';
 import { PRISMA } from '../../database.module.js';
 import {
   AUDIT,
@@ -16,6 +23,7 @@ import { apiError } from '../../identity/http/api-error.js';
 import { can } from '../domain/supplier-policy.js';
 import type { SupplierMembershipContext } from '../http/supplier-request.js';
 import { SupplierAccessService } from './supplier-access.service.js';
+import { SupplierCatalogService } from './supplier-catalog.service.js';
 import { SupplierMembersService } from './supplier-members.service.js';
 import {
   toPeriodDto,
@@ -49,6 +57,18 @@ export interface OverviewDto {
   /** Only for roles that manage members (OWNER). */
   members: MemberDto[] | null;
   sources: SourceDto[];
+  /**
+   * Publication counts and the sources whose last sync FAILED (HU-051). Zero
+   * and empty for a supplier that never synced: nothing is invented.
+   */
+  summary: {
+    current: number;
+    notCurrent: number;
+    inReview: number;
+    failedSources: { id: string; name: string }[];
+  };
+  /** Where the panel links to (HU-053, HU-055). Never an upsell. */
+  links: { catalog: string; analytics: string };
 }
 
 /**
@@ -89,6 +109,9 @@ export class SupplierPanelService {
     private readonly members: SupplierMembersService,
     @Inject(SupplierSuspensionService)
     private readonly suspension: SupplierSuspensionService,
+    @Inject(SupplierCatalogService)
+    private readonly catalog: SupplierCatalogService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /** The caller's supplier (a SUPPLIER account has at most one), or null. */
@@ -141,6 +164,8 @@ export class SupplierPanelService {
         platform: true,
       },
     });
+    const sources = await this.sources(supplier.id);
+    const counts = await this.catalog.counts(supplier.id);
     return {
       supplier,
       role: membership.role,
@@ -150,7 +175,17 @@ export class SupplierPanelService {
       members: can(membership.role, 'members.view')
         ? await this.members.list(supplier.id)
         : null,
-      sources: await this.sources(supplier.id),
+      sources,
+      summary: {
+        ...counts,
+        failedSources: sources
+          .filter((source) => source.lastSync?.status === 'FAILED')
+          .map((source) => ({ id: source.id, name: source.name })),
+      },
+      links: {
+        catalog: `/suppliers/${supplier.id}/catalog`,
+        analytics: `/suppliers/${supplier.id}/analytics`,
+      },
     };
   }
 
@@ -183,9 +218,22 @@ export class SupplierPanelService {
         status: true,
         isPrivateIntegration: true,
         domain: true,
+        createdAt: true,
       },
     });
     if (rows.length === 0) return [];
+    const successes = await this.prisma.syncRun.groupBy({
+      by: ['sourceId'],
+      where: {
+        sourceId: { in: rows.map((row) => row.id) },
+        status: 'COMPLETED',
+      },
+      _max: { finishedAt: true },
+    });
+    const lastSuccess = new Map(
+      successes.map((row) => [row.sourceId, row._max.finishedAt]),
+    );
+    const now = this.clock.now();
     // The latest FINISHED run of each source (a RUNNING one proves nothing).
     const runs = await this.prisma.syncRun.findMany({
       where: {
@@ -214,6 +262,17 @@ export class SupplierPanelService {
               stopReason: run.stopReason,
               errorCode: run.errorCode,
             }
+          : null,
+        row.isPrivateIntegration
+          ? integrationHealth({
+              sourceStatus: row.status,
+              lastRunStatus: run
+                ? (run.status as 'COMPLETED' | 'FAILED' | 'PARTIAL')
+                : null,
+              lastSuccessAt: lastSuccess.get(row.id) ?? null,
+              connectedAt: row.createdAt,
+              now,
+            })
           : null,
       );
     });

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AnalyticsModule } from '../analytics/analytics.module.js';
 import { CLOCK } from '../clinics/application/ports/clock.port.js';
 import { SystemClock } from '../clinics/infrastructure/system-clock.js';
 import {
@@ -24,7 +25,7 @@ import { SEARCH_CONFIG, loadSearchConfig } from './search.config.js';
  * SearchRepository.
  */
 @Module({
-  imports: [IdentityCoreModule],
+  imports: [IdentityCoreModule, AnalyticsModule],
   controllers: [SearchController, SearchHistoryController],
   providers: [
     { provide: CLOCK, useClass: SystemClock },

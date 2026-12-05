@@ -26,10 +26,42 @@ describe('matriz de permisos del proveedor', () => {
 
   it('el VIEWER solo consulta', () => {
     expect([...ROLE_PERMISSIONS.VIEWER].sort()).toEqual([
+      'analytics.view',
+      'catalog.view',
       'integrations.view',
       'panel.view',
       'subscription.status',
     ]);
+  });
+
+  it('el catálogo propio y la analítica los leen los tres roles; la auditoría solo el OWNER', () => {
+    for (const role of ['OWNER', 'MANAGER', 'VIEWER'] as const) {
+      expect(can(role, 'catalog.view')).toBe(true);
+      expect(can(role, 'analytics.view')).toBe(true);
+    }
+    expect(can('OWNER', 'audit.view')).toBe(true);
+    expect(can('MANAGER', 'audit.view')).toBe(false);
+    expect(can('VIEWER', 'audit.view')).toBe(false);
+  });
+
+  it('solo el OWNER y el MANAGER gestionan integraciones: el VIEWER nunca', () => {
+    for (const permission of [
+      'integrations.connect',
+      'integrations.disconnect',
+      'integrations.sync',
+    ] as const) {
+      expect(can('OWNER', permission)).toBe(true);
+      expect(can('MANAGER', permission)).toBe(true);
+      expect(can('VIEWER', permission)).toBe(false);
+    }
+  });
+
+  it('ningún permiso permite crear, modificar ni renovar períodos de suscripción', () => {
+    expect(
+      SUPPLIER_PERMISSIONS.filter((permission) =>
+        /period|renew|subscription\.(manage|create|update)/.test(permission),
+      ),
+    ).toEqual([]);
   });
 });
 

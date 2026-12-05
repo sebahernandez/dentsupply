@@ -151,6 +151,15 @@ export class ShopifyCredentialService {
   }
 
   /**
+   * The scopes granted to the stored token (HU-054). The token is decrypted
+   * here and only the scope names leave this method.
+   */
+  async grantedScopes(sourceId: string): Promise<string[] | null> {
+    const token = await this.loadToken(sourceId);
+    return token ? [...token.scopes] : null;
+  }
+
+  /**
    * The access token to call the API with, refreshed first when it expires
    * soon. A source without credentials, or whose refresh token was rejected,
    * is a permanent AUTH_REJECTED (the executor revokes the source).
@@ -174,7 +183,13 @@ export class ShopifyCredentialService {
       if (!this.needsRefresh(current)) {
         return { shop: current.shop, accessToken: current.accessToken };
       }
-      if (!current.refreshToken) {
+      // A refresh token past its 90 days can never be used again (HU-056):
+      // the integration ends up "requires reconnect" without asking Shopify.
+      if (
+        !current.refreshToken ||
+        (current.refreshExpiresAt !== null &&
+          new Date(current.refreshExpiresAt).getTime() <= this.now().getTime())
+      ) {
         throw new SyncError('TOKEN_EXPIRED', 'PERMANENT', {
           reason: 'AUTH_REJECTED',
         });

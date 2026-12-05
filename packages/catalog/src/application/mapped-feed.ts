@@ -23,7 +23,7 @@ export class MappedFeed implements PublicationFeed {
   async open(source: SourceInfo): Promise<FeedStream> {
     const stream = await this.raw.open(source);
     const mapper = this.mapper;
-    const mappingErrors: { code: string }[] = [];
+    const mappingErrors: { code: string; ref?: string }[] = [];
     return {
       get complete() {
         return stream.complete;
@@ -32,8 +32,13 @@ export class MappedFeed implements PublicationFeed {
         for await (const records of stream.batches()) {
           yield records.map((record) => {
             const mapped = mapRecord(mapper, record);
-            if (mapped.errorCode)
-              mappingErrors.push({ code: mapped.errorCode });
+            if (mapped.errorCode) {
+              const ref = referenceOf(record.payload);
+              mappingErrors.push({
+                code: mapped.errorCode,
+                ...(ref ? { ref } : {}),
+              });
+            }
             return mapped.item;
           });
         }
@@ -49,4 +54,23 @@ export class MappedFeed implements PublicationFeed {
       },
     };
   }
+}
+
+/**
+ * A short identifier of an original that failed to map (HU-053): only id-like
+ * fields, bounded, never the content. Absent when the original has none.
+ */
+export function referenceOf(payload: unknown): string | undefined {
+  if (typeof payload !== 'object' || payload === null) return undefined;
+  const record = payload as Record<string, unknown>;
+  for (const key of ['admin_graphql_api_id', 'id', 'externalId', 'sku']) {
+    const value = record[key];
+    if (
+      (typeof value === 'string' && value.length > 0) ||
+      typeof value === 'number'
+    ) {
+      return String(value).slice(0, 200);
+    }
+  }
+  return undefined;
 }

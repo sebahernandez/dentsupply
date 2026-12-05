@@ -39,3 +39,37 @@ export function integrationRevokedMail(input: {
     ].join('\n'),
   };
 }
+
+/**
+ * Email to the OWNERs when a PLATFORM_ADMIN pauses or revokes their private
+ * integration (HU-058), with the reason the admin gave. No secret or link.
+ */
+export function integrationStaffActionMail(input: {
+  supplierName: string;
+  sourceName: string;
+  kind: SourceKind;
+  action: 'PAUSED' | 'REVOKED';
+  reason: string;
+}): Omit<SubscriptionMailMessage, 'to'> {
+  const platform = PLATFORM_NAME[input.kind] ?? 'tu tienda';
+  const paused = input.action === 'PAUSED';
+  const paragraphs = [
+    paused
+      ? `El equipo de DentSupply pausó la conexión "${input.sourceName}" de "${input.supplierName}" con ${platform}. Mientras esté pausada no se sincroniza.`
+      : `El equipo de DentSupply revocó la conexión "${input.sourceName}" de "${input.supplierName}" con ${platform}. Se eliminaron las credenciales guardadas y tus ofertas de esa tienda ya no se muestran como vigentes.`,
+    `Motivo: ${input.reason}`,
+    paused
+      ? 'Si tienes dudas, responde a este correo.'
+      : 'Para volver a sincronizar, conecta tu tienda otra vez desde el panel de integraciones.',
+  ];
+  return {
+    subject: paused
+      ? `DentSupply: tu conexión con ${platform} fue pausada`
+      : `DentSupply: tu conexión con ${platform} fue revocada`,
+    text: [...paragraphs, 'Equipo DentSupply'].join('\n\n'),
+    html: [
+      ...paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`),
+      '<p>Equipo DentSupply</p>',
+    ].join('\n'),
+  };
+}

@@ -90,6 +90,8 @@ export interface ExecuteOptions {
 
 /** Code of an item that could not be stored; the run continues. */
 export const ITEM_PROCESSING_FAILED = 'ITEM_PROCESSING_FAILED';
+/** Failed items kept per run for the supplier's error list (HU-053). */
+export const MAX_ITEM_ERROR_SAMPLE = 100;
 
 export interface IngestionDeps {
   store: CatalogStore;
@@ -239,8 +241,12 @@ export class IngestionService {
         missing: 0,
       };
       const errorCodes: Record<string, number> = {};
-      const addError = (code: string, n = 1) => {
+      const itemErrorSample: { ref: string; code: string }[] = [];
+      const addError = (code: string, n = 1, ref?: string) => {
         errorCodes[code] = (errorCodes[code] ?? 0) + n;
+        if (ref && itemErrorSample.length < MAX_ITEM_ERROR_SAMPLE) {
+          itemErrorSample.push({ ref, code });
+        }
       };
       let status: SyncRunSummary['status'] = 'FAILED';
       let complete = false;
@@ -268,7 +274,7 @@ export class IngestionService {
           }
         }
         const report = readReport(stream);
-        for (const item of report.itemErrors) addError(item.code);
+        for (const item of report.itemErrors) addError(item.code, 1, item.ref);
         stop = report.stop ?? null;
         details = report.details ?? null;
         // A page that could not be read completely: what was seen is saved but
@@ -333,6 +339,7 @@ export class IngestionService {
         durationMs,
         errors,
         errorCodes,
+        itemErrors: itemErrorSample,
         failureKind: failure?.kind ?? null,
         stopReason: stop?.code ?? null,
         details,
@@ -393,7 +400,7 @@ export class IngestionService {
     runId: string,
     chunk: FeedItem[],
     dictionary: BrandDictionary,
-    addError: (code: string, n?: number) => void,
+    addError: (code: string, n?: number, ref?: string) => void,
   ): Promise<RunCounts> {
     try {
       return await this.store.transaction((repo) =>
@@ -404,7 +411,7 @@ export class IngestionService {
       // data-caused errors are isolated to the item that causes them.
       if (classifyError(error).kind === 'TRANSIENT') throw error;
       if (chunk.length === 1) {
-        addError(ITEM_PROCESSING_FAILED);
+        addError(ITEM_PROCESSING_FAILED, 1, chunk[0]?.externalId ?? undefined);
         return { ...emptyCounts(), itemsSeen: 1 };
       }
     }

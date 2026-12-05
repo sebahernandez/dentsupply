@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@dentsupply/db';
 import type { AuditEvent, AuditLog } from '../application/ports.js';
+import { sanitizeAuditMetadata } from '../domain/audit-policy.js';
 
 /** Writes catalog audit events to the shared audit_events table. */
 export class PrismaAuditLog implements AuditLog {
@@ -13,7 +14,9 @@ export class PrismaAuditLog implements AuditLog {
         result: event.result,
         targetType: event.targetType ?? null,
         targetId: event.targetId ?? null,
-        metadata: (event.metadata ?? {}) as Prisma.InputJsonObject,
+        metadata: sanitizeAuditMetadata(
+          event.metadata,
+        ) as Prisma.InputJsonObject,
       },
     });
   }

@@ -382,6 +382,7 @@ model Supplier {
   shopifyApp              ShopifyApp?
   shopifyOAuthStates      ShopifyOAuthState[]
   wooCommerceConnections  WooCommerceConnection[]
+  weekStats               SupplierWeekStat[]
 
   @@map("suppliers")
 }
@@ -519,9 +520,26 @@ model SyncRun {
   versionsWritten  PublicationVersion[]
   seenPublications Publication[]        @relation("PublicationLastSeenRun")
   offerHistory     OfferHistory[]
+  itemErrors       SyncRunItemError[]
 
   @@index([sourceId, startedAt])
   @@map("sync_runs")
+}
+
+/// An item a run could not process (HU-053): the identifier or URL it has at
+/// the source and a short error code. Never content, messages or secrets; a
+/// run keeps a bounded number of them (the counts live in `sync_runs`).
+model SyncRunItemError {
+  id        String   @id @default(uuid()) @db.Uuid
+  syncRunId String   @db.Uuid
+  syncRun   SyncRun  @relation(fields: [syncRunId], references: [id], onDelete: Cascade)
+  /// External id of the item, or its URL (public sources).
+  ref       String
+  code      String
+  createdAt DateTime @default(now())
+
+  @@index([syncRunId])
+  @@map("sync_run_item_errors")
 }
 
 model Brand {
@@ -617,6 +635,7 @@ model Publication {
   matchLinks PublicationMatchLink[]
   matchState PublicationMatchState?
   reports    MatchReport[]
+  weekStats  PublicationWeekStat[]
 
   @@unique([sourceId, externalId])
   @@index([supplierId, status])
@@ -1654,4 +1673,49 @@ model RfqDraftOpen {
 
   @@index([draftId, openedAt])
   @@map("rfq_draft_opens")
+}
+
+// ---------------------------------------------------------------------------
+// Aggregated analytics (task 10a: HU-055). Only weekly counters per
+// publication and supplier: no user, query, IP, hour or region is persisted.
+// The distinct people of an open week live in Redis (HyperLogLog over an
+// anonymized id with a weekly salt) and are written here, as a number, when
+// the week closes.
+// ---------------------------------------------------------------------------
+
+/// State of one week (Monday to Sunday, America/Santiago): whether counting
+/// failed at some point (shown as "datos incompletos") and when it was closed.
+model AnalyticsWeek {
+  /// The Monday of the week (local date).
+  weekStart  DateTime  @id @db.Date
+  incomplete Boolean   @default(false)
+  closedAt   DateTime?
+
+  @@map("analytics_weeks")
+}
+
+model PublicationWeekStat {
+  publicationId  String      @db.Uuid
+  publication    Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  /// Denormalized so a supplier reads its rows without a join.
+  supplierId     String      @db.Uuid
+  weekStart      DateTime    @db.Date
+  appearances    Int
+  /// Estimated distinct people (HyperLogLog), never an identity.
+  distinctPeople Int
+
+  @@id([publicationId, weekStart])
+  @@index([supplierId, weekStart])
+  @@map("publication_week_stats")
+}
+
+model SupplierWeekStat {
+  supplierId     String   @db.Uuid
+  supplier       Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  weekStart      DateTime @db.Date
+  appearances    Int
+  distinctPeople Int
+
+  @@id([supplierId, weekStart])
+  @@map("supplier_week_stats")
 }

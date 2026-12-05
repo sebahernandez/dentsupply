@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { PrismaClient } from '@dentsupply/db';
 import {
+  ManualSyncService,
   PlatformRoles,
   PrismaAuditLog,
   PrismaCatalogStore,
@@ -36,7 +37,9 @@ import { SupplierAccessService } from '../suppliers/application/supplier-access.
 import { can } from '../suppliers/domain/supplier-policy.js';
 import { SuppliersModule } from '../suppliers/suppliers.module.js';
 import { ShopifyIntegrationService } from './application/shopify-integration.service.js';
+import { SupplierIntegrationsService } from './application/supplier-integrations.service.js';
 import { WooCommerceIntegrationService } from './application/woocommerce-integration.service.js';
+import { SupplierIntegrationsController } from './http/supplier-integrations.controller.js';
 import {
   PlatformShopifyAppController,
   ShopifyCallbackController,
@@ -63,6 +66,7 @@ import {
 @Module({
   imports: [IdentityCoreModule, SuppliersModule],
   controllers: [
+    SupplierIntegrationsController,
     SupplierShopifyController,
     ShopifyCallbackController,
     ShopifyWebhookController,
@@ -248,8 +252,24 @@ import {
           now: () => clock.now(),
         }),
     },
+    {
+      provide: ManualSyncService,
+      inject: [PRISMA, PrismaCatalogStore, CLOCK],
+      useFactory: (
+        prisma: PrismaClient,
+        store: PrismaCatalogStore,
+        clock: Clock,
+      ) =>
+        new ManualSyncService({
+          prisma,
+          store,
+          queue: new SyncRequestOutbox(prisma),
+          clock,
+        }),
+    },
     ShopifyIntegrationService,
     WooCommerceIntegrationService,
+    SupplierIntegrationsService,
   ],
 })
 export class IntegrationsModule {}

@@ -38,6 +38,7 @@
     "@thallesp/nestjs-better-auth": "2.8.0",
     "better-auth": "1.7.27",
     "express": "5.3.0",
+    "ioredis": "6.1.0",
     "jose": "6.2.18",
     "nestjs-pino": "5.3.2",
     "nodemailer": "10.6.1",

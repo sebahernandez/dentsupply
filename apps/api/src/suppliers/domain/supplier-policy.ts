@@ -20,6 +20,12 @@ export const SUPPLIER_PERMISSIONS = [
   'integrations.connect',
   'integrations.disconnect',
   'integrations.sync',
+  /** The supplier's own catalog and its sync errors (HU-053), read only. */
+  'catalog.view',
+  /** Aggregated analytics (HU-055), read only. */
+  'analytics.view',
+  /** The audit of the supplier's own members, integrations and subscription (HU-059). */
+  'audit.view',
 ] as const;
 
 export type SupplierPermission = (typeof SUPPLIER_PERMISSIONS)[number];
@@ -40,11 +46,15 @@ export const ROLE_PERMISSIONS: Readonly<
     'integrations.connect',
     'integrations.disconnect',
     'integrations.sync',
+    'catalog.view',
+    'analytics.view',
   ]),
   VIEWER: new Set<SupplierPermission>([
     'panel.view',
     'subscription.status',
     'integrations.view',
+    'catalog.view',
+    'analytics.view',
   ]),
 };
 

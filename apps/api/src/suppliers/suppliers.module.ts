@@ -17,6 +17,8 @@ import {
   type MailerPort,
 } from '../identity/application/ports/mailer.port.js';
 import { IdentityCoreModule } from '../identity/identity-core.module.js';
+import { AuditReadService } from './application/audit-read.service.js';
+import { SupplierCatalogService } from './application/supplier-catalog.service.js';
 import { SubscriptionsService } from './application/subscriptions.service.js';
 import { SupplierAccessService } from './application/supplier-access.service.js';
 import { SupplierApprovalService } from './application/supplier-approval.service.js';
@@ -26,6 +28,10 @@ import { SupplierPanelService } from './application/supplier-panel.service.js';
 import { SupplierRequestsService } from './application/supplier-requests.service.js';
 import { PlatformSuppliersController } from './http/platform-suppliers.controller.js';
 import { SupplierAccessGuard } from './http/supplier-access.guard.js';
+import {
+  PlatformAuditController,
+  SupplierDashboardController,
+} from './http/supplier-dashboard.controller.js';
 import { SupplierInvitationLinksController } from './http/supplier-invitation-links.controller.js';
 import { SupplierPanelController } from './http/supplier-panel.controller.js';
 import {
@@ -48,6 +54,8 @@ import {
     PlatformSuppliersController,
     SupplierPanelController,
     SupplierInvitationLinksController,
+    SupplierDashboardController,
+    PlatformAuditController,
   ],
   providers: [
     { provide: CLOCK, useClass: SystemClock },
@@ -105,6 +113,8 @@ import {
     SupplierMembersService,
     SupplierInvitationsService,
     SupplierPanelService,
+    SupplierCatalogService,
+    AuditReadService,
   ],
   // The lifecycle service is exported so tests (and, later, the connectors
   // of 7c/7d) can run the same sweep the worker runs.

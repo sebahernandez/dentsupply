@@ -25,6 +25,7 @@ import {
 
 const REQUEST_INCLUDE = {
   requester: { select: { id: true, name: true, email: true } },
+  decidedBy: { select: { id: true, name: true } },
 } as const;
 
 /** HU-039: only a PLATFORM_ADMIN decides; the route guard already checked the role. */
@@ -36,13 +37,36 @@ export class SupplierApprovalService {
     @Inject(IdentityNotifier) private readonly notifier: IdentityNotifier,
   ) {}
 
-  /** The queue, oldest first, with every datum of each request. */
+  /**
+   * The queue (HU-057): PENDING by default, oldest first. A status filters to
+   * the decided or cancelled ones (with who decided and when); `ALL` lists
+   * every request with the PENDING ones first, oldest to newest, then the
+   * rest by decision date, newest first.
+   */
   async queue(
-    status: SupplierRequestStatus = 'PENDING',
+    status: SupplierRequestStatus | 'ALL' = 'PENDING',
   ): Promise<StaffSupplierRequestDto[]> {
+    if (status === 'ALL') {
+      const [pending, others] = await Promise.all([
+        this.prisma.supplierRequest.findMany({
+          where: { status: 'PENDING' },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          include: REQUEST_INCLUDE,
+        }),
+        this.prisma.supplierRequest.findMany({
+          where: { status: { not: 'PENDING' } },
+          orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+          include: REQUEST_INCLUDE,
+        }),
+      ]);
+      return [...pending, ...others].map(toStaffSupplierRequestDto);
+    }
     const rows = await this.prisma.supplierRequest.findMany({
       where: { status },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      orderBy:
+        status === 'PENDING'
+          ? [{ createdAt: 'asc' }, { id: 'asc' }]
+          : [{ updatedAt: 'desc' }, { id: 'asc' }],
       include: REQUEST_INCLUDE,
     });
     return rows.map(toStaffSupplierRequestDto);

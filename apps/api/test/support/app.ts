@@ -110,7 +110,7 @@ export async function createTestApp(
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events, clinics, clinic_memberships, clinic_invitations, suppliers, brands, canonical_categories, anonymous_visitors, anonymous_ip_searches, pending_searches, search_history_entries, list_processing_requests, version_search_requests, storage_deletions CASCADE',
+    'TRUNCATE TABLE users, sessions, accounts, verifications, one_time_tokens, audit_events, clinics, clinic_memberships, clinic_invitations, suppliers, brands, canonical_categories, anonymous_visitors, anonymous_ip_searches, pending_searches, search_history_entries, list_processing_requests, version_search_requests, storage_deletions, analytics_weeks CASCADE',
   );
 }
 

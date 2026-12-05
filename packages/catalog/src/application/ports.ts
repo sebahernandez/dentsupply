@@ -26,7 +26,10 @@ import type {
  */
 export interface FeedReport {
   /** Items that could not be read or mapped; the run continues. */
-  itemErrors: { code: string }[];
+  itemErrors: {
+    code: string;
+    /** External id or URL of the item. */ ref?: string;
+  }[];
   /** Pages of the source that could not be read completely: run PARTIAL. */
   unreadablePages: number;
   /**
@@ -182,6 +185,8 @@ export interface RunFinish {
   /** Items that could not be processed, and their codes with counts. */
   errors: number;
   errorCodes: Record<string, number>;
+  /** A bounded sample of the failed items (HU-053): reference and code. */
+  itemErrors?: { ref: string; code: string }[];
   failureKind: ClassifiedFailure['kind'] | null;
   /** Code of the access control that stopped a public run on purpose. */
   stopReason?: string | null;

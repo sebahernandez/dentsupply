@@ -83,7 +83,7 @@ function decodeBody(body: Buffer, contentType: string | undefined): string {
 class PublicRun {
   complete = false;
   stop: FeedStop | null = null;
-  readonly itemErrors: { code: string }[] = [];
+  readonly itemErrors: { code: string; ref?: string }[] = [];
   unreadable = 0;
 
   private readonly maxPages: number;
@@ -136,8 +136,8 @@ class PublicRun {
     };
   }
 
-  private error(code: string): void {
-    this.itemErrors.push({ code });
+  private error(code: string, ref?: string): void {
+    this.itemErrors.push(ref ? { code, ref: ref.slice(0, 300) } : { code });
   }
 
   private now(): Date {
@@ -188,14 +188,15 @@ class PublicRun {
       if (error.transient) {
         this.error(
           `${label}_${error.code === 'TIMEOUT' ? 'TIMEOUT' : 'NETWORK'}`,
+          url,
         );
         this.unreadable += 1;
         this.failed();
       } else if (error.code === 'RESPONSE_TOO_LARGE') {
-        this.error(`${label}_TOO_LARGE`);
+        this.error(`${label}_TOO_LARGE`, url);
         if (kind === 'sitemap') this.unreadable += 1;
       } else {
-        this.error(`${label}_EGRESS_${error.code}`);
+        this.error(`${label}_EGRESS_${error.code}`, url);
         if (kind === 'sitemap') this.unreadable += 1;
       }
       return null;
@@ -435,7 +436,7 @@ class PublicRun {
       return [];
     }
     if (res.status !== 200) {
-      this.error(`PAGE_HTTP_${res.status}`);
+      this.error(`PAGE_HTTP_${res.status}`, url);
       if (res.status >= 500 || res.status === 408) {
         this.unreadable += 1;
         this.failed();
@@ -446,7 +447,7 @@ class PublicRun {
     }
     this.succeeded();
     if (!HTML_TYPE.test(res.headers['content-type'] ?? '')) {
-      this.error('PAGE_NOT_HTML');
+      this.error('PAGE_NOT_HTML', url);
       return [];
     }
     this.counters.pagesRead += 1;
@@ -469,7 +470,7 @@ class PublicRun {
       this.counters.noStructuredData += 1;
       return [];
     }
-    if (extraction.productLimitReached) this.error('PAGE_PRODUCT_LIMIT');
+    if (extraction.productLimitReached) this.error('PAGE_PRODUCT_LIMIT', url);
 
     // The exact page that was read (after redirects within the site).
     const pageUrl = normalizeSiteUrl(res.url, this.domain) ?? url;

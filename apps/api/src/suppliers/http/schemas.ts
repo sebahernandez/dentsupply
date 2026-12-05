@@ -126,7 +126,9 @@ export const rejectRequestSchema = z.object({
 });
 
 export const queueQuerySchema = z.object({
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']).optional(),
+  status: z
+    .enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'ALL'])
+    .optional(),
 });
 
 const localDateTime = (label: string) =>
@@ -167,3 +169,41 @@ export const inviteSchema = z.object({
   role: supplierRoleSchema,
 });
 export const invitationTokenSchema = z.object({ token: tokenSchema });
+
+// ---- Own catalog, analytics and audit (HU-053, HU-055, HU-059) -------------
+
+const positivePage = z.coerce
+  .number({ error: 'La página debe ser un número' })
+  .int('La página debe ser un número entero')
+  .min(1, 'La página debe ser al menos 1')
+  .max(100_000, 'La página es demasiado grande')
+  .default(1);
+
+export const catalogQuerySchema = z.object({
+  page: positivePage,
+  state: z.enum(['CURRENT', 'NOT_CURRENT', 'IN_REVIEW']).optional(),
+  sourceId: z.uuid({ error: 'La fuente no es válida' }).optional(),
+  q: z.string().trim().min(1).max(100).optional(),
+});
+export type CatalogQueryInput = z.infer<typeof catalogQuerySchema>;
+
+const isoDate = z
+  .string({ error: 'La fecha debe ser texto' })
+  .trim()
+  .refine(
+    (value) =>
+      /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/.test(value) &&
+      !Number.isNaN(new Date(value).getTime()),
+    'La fecha debe ser AAAA-MM-DD o una fecha y hora ISO con zona horaria',
+  )
+  .transform((value) => new Date(value));
+
+export const auditQuerySchema = z.object({
+  page: positivePage,
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  action: z.string().trim().min(1).max(100).optional(),
+  targetType: z.string().trim().min(1).max(50).optional(),
+  targetId: z.string().trim().min(1).max(100).optional(),
+});
+export type AuditQueryInput = z.infer<typeof auditQuerySchema>;

@@ -446,14 +446,13 @@ describe('HU-030 Reverificación periódica', () => {
     );
   });
 
-  it('una fuente PAUSED con evidencia vencida no se reanuda hasta verificar de nuevo', async () => {
+  it('una fuente PAUSED con evidencia vencida queda pendiente de verificación al reanudar (HU-058)', async () => {
     const source = await registerPublic();
     await activate(source.id);
     await s.registry.pause(adminId, source.id, 'Revisión interna');
     h.clock.advanceMinutes(91 * 24 * 60);
-    await expect(
-      s.registry.resume(adminId, source.id, 'Listo'),
-    ).rejects.toMatchObject({ code: 'EVIDENCE_REQUIRED' });
+    const resumed = await s.registry.resume(adminId, source.id, 'Listo');
+    expect(resumed.status).toBe('PENDING_VERIFICATION');
   });
 });
 

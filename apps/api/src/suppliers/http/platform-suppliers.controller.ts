@@ -48,7 +48,7 @@ export class PlatformSuppliersController {
   async queue(
     @Query({ schema: queueQuerySchema })
     query: {
-      status?: SupplierRequestStatus;
+      status?: SupplierRequestStatus | 'ALL';
     },
   ) {
     return { requests: await this.approval.queue(query.status) };

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { AppearanceRecorder } from '@dentsupply/catalog';
 import {
   AnonymousQuotaService,
   type QuotaView,
@@ -66,6 +67,7 @@ export class SearchService {
     private readonly history: SearchHistoryService,
     @Inject(PendingSearchService)
     private readonly pending: PendingSearchService,
+    @Inject(AppearanceRecorder) private readonly analytics: AppearanceRecorder,
     @Inject(SEARCH_CONFIG) private readonly config: SearchConfig,
     @InjectPinoLogger(SearchService.name) private readonly logger: PinoLogger,
   ) {}
@@ -103,6 +105,9 @@ export class SearchService {
           await this.block(caller, text, filters);
         remaining = consumed.remaining;
       }
+      // HU-055: the anonymous identifier of the quota is the actor. Counted
+      // only once the search is really delivered (not refused by the quota).
+      this.countAppearances(caller.visitorId, view);
       return {
         view,
         quota: { limit: ANONYMOUS_QUOTA, remaining },
@@ -120,6 +125,7 @@ export class SearchService {
   ): Promise<SearchOutcome> {
     return this.observed(async () => {
       const view = await this.engine.run(text, filters, page);
+      this.countAppearances(userId, view);
       const entry =
         page === 1
           ? await this.history.record(userId, text.trim(), filters, view.total)
@@ -140,6 +146,26 @@ export class SearchService {
       historyEntryId: null,
     }));
     return outcome.view;
+  }
+
+  /**
+   * HU-055: every publication this interactive search returned is one
+   * appearance. Fire-and-forget: it never throws and is never awaited, so
+   * counting cannot break or slow the search. SUPPLIER searches
+   * (`searchWithoutHistory`) and list or comparison searches never come here.
+   */
+  private countAppearances(actorId: string, view: SearchPageView): void {
+    const offers = [
+      ...view.results.flatMap((result) => result.offers),
+      ...view.alternatives.items.flatMap((item) => item.offers),
+    ];
+    this.analytics.recordSafely(
+      actorId,
+      offers.map((offer) => ({
+        publicationId: offer.publicationId,
+        supplierId: offer.supplierId,
+      })),
+    );
   }
 
   /** Re-runs a history entry against the current catalog (a new entry). */

@@ -446,7 +446,10 @@ export class WooCommerceInstallService {
         await tx.auditEvent.create({
           data: {
             actorUserId: userId,
-            action: 'supplier.integration.connect',
+            action:
+              existing !== null
+                ? 'supplier.integration.reconnect'
+                : 'supplier.integration.connect',
             result: 'success',
             targetType: 'source',
             targetId: sourceId,

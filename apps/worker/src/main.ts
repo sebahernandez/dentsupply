@@ -1,6 +1,7 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import {
+  WeekCloser,
   ConnectorRegistry,
   IngestionService,
   MAX_SYNC_ATTEMPTS,
@@ -101,6 +102,13 @@ import {
   SUBSCRIPTION_SWEEP_SCHEDULER_ID,
   handleSubscriptionSweepJob,
 } from './subscription-job.js';
+import {
+  ANALYTICS_CLOSE_EVERY_MS,
+  ANALYTICS_CLOSE_JOB,
+  ANALYTICS_CLOSE_SCHEDULER_ID,
+  ANALYTICS_QUEUE,
+  handleAnalyticsCloseJob,
+} from './analytics-job.js';
 import { drainSyncRequests } from './sync-request-queue.js';
 import {
   SEARCH_CLEANUP_EVERY_MS,
@@ -471,6 +479,33 @@ await subscriptionQueue.upsertJobScheduler(
   { name: SUBSCRIPTION_SWEEP_JOB },
 );
 
+// Aggregated analytics (HU-055): at week close only the distinct and
+// appearance counts are persisted; HyperLogLog keys and salts are deleted.
+const weekCloser = new WeekCloser({ redis: connection, prisma, logger });
+const analyticsQueue = new Queue(ANALYTICS_QUEUE, { connection });
+const analyticsWorker = new Worker(
+  ANALYTICS_QUEUE,
+  async (job) => {
+    if (job.name !== ANALYTICS_CLOSE_JOB) {
+      throw new Error(`Unknown analytics job: ${job.name}`);
+    }
+    const result = await handleAnalyticsCloseJob({
+      closeFinishedWeeks: (now) => weekCloser.closeFinishedWeeks(now),
+    });
+    logger.info(result, 'analytics close done');
+    return result;
+  },
+  { connection, concurrency: 1 },
+);
+analyticsWorker.on('failed', (job, err) => {
+  logger.error({ jobId: job?.id, errorName: err.name }, 'analytics job failed');
+});
+await analyticsQueue.upsertJobScheduler(
+  ANALYTICS_CLOSE_SCHEDULER_ID,
+  { every: ANALYTICS_CLOSE_EVERY_MS },
+  { name: ANALYTICS_CLOSE_JOB },
+);
+
 catalogWorker.on('failed', (job, err) => {
   logger.error({ jobId: job?.id, errorName: err.name }, 'catalog job failed');
 });
@@ -484,6 +519,7 @@ await catalogWorker.waitUntilReady();
 await searchWorker.waitUntilReady();
 await subscriptionWorker.waitUntilReady();
 await ingestionWorker.waitUntilReady();
+await analyticsWorker.waitUntilReady();
 logger.info('connected to Redis');
 
 // Enqueue one example job so a fresh start shows the pipeline working.
@@ -503,6 +539,8 @@ async function shutdown(signal: string) {
   await ocrEngine.close();
   await subscriptionWorker.close();
   await subscriptionQueue.close();
+  await analyticsWorker.close();
+  await analyticsQueue.close();
   await catalogQueue.close();
   await prisma.$disconnect();
   await healthQueue.close();

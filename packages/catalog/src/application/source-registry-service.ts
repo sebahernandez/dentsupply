@@ -20,6 +20,7 @@ import type {
   SourceStatus,
 } from '../domain/types.js';
 import type { PrismaCatalogStore } from '../infrastructure/prisma-catalog-store.js';
+import type { ReconciliationQueue } from '../subscriptions/sync-request-outbox.js';
 import {
   noopLogger,
   systemClock,
@@ -92,7 +93,10 @@ export interface SourceEvidenceView {
 export interface SourceRunView {
   id: string;
   status: string;
+  scope: string;
   attempt: number;
+  itemsSeen: number;
+  missing: number;
   startedAt: string;
   finishedAt: string | null;
   durationMs: number | null;
@@ -144,6 +148,50 @@ export const MAX_PUBLIC_URL_LIST = 5000;
 const MAX_REASON = 500;
 const MAX_REFERENCE = 2000;
 
+function toRunView(run: {
+  id: string;
+  status: string;
+  attempt: number;
+  scope: string;
+  startedAt: Date;
+  finishedAt: Date | null;
+  durationMs: number | null;
+  itemsSeen: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  invalid: number;
+  missing: number;
+  errors: number;
+  errorCodes: unknown;
+  errorCode: string | null;
+  failureKind: string | null;
+  stopReason: string | null;
+  details: unknown;
+}): SourceRunView {
+  return {
+    id: run.id,
+    status: run.status,
+    scope: run.scope,
+    attempt: run.attempt,
+    startedAt: run.startedAt.toISOString(),
+    finishedAt: run.finishedAt?.toISOString() ?? null,
+    durationMs: run.durationMs,
+    itemsSeen: run.itemsSeen,
+    created: run.created,
+    updated: run.updated,
+    unchanged: run.unchanged,
+    invalid: run.invalid,
+    missing: run.missing,
+    errors: run.errors,
+    errorCodes: run.errorCodes as Record<string, number>,
+    errorCode: run.errorCode,
+    failureKind: run.failureKind,
+    stopReason: run.stopReason,
+    details: (run.details as Record<string, number | boolean> | null) ?? null,
+  };
+}
+
 const isUnique = (error: unknown): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2002';
@@ -159,6 +207,11 @@ function reasonOf(value: unknown): string {
 export interface SourceRegistryDeps {
   prisma: PrismaClient;
   store: PrismaCatalogStore;
+  /**
+   * Where the full reconciliation of a resumed private integration is
+   * requested (HU-058). Without it a resume only changes the state.
+   */
+  reconciliation?: ReconciliationQueue;
   clock?: Clock;
   logger?: LoggerPort;
 }
@@ -183,8 +236,10 @@ export class SourceRegistryService {
   private readonly store: PrismaCatalogStore;
   private readonly clock: Clock;
   private readonly logger: LoggerPort;
+  private readonly reconciliation: ReconciliationQueue | undefined;
 
   constructor(deps: SourceRegistryDeps) {
+    this.reconciliation = deps.reconciliation;
     this.prisma = deps.prisma;
     this.store = deps.store;
     this.clock = deps.clock ?? systemClock;
@@ -240,29 +295,29 @@ export class SourceRegistryService {
       evidenceExpiresAt: current
         ? (evidenceExpiresAt(current)?.toISOString() ?? null)
         : null,
-      recentRuns: row.syncRuns.map((run) => ({
-        id: run.id,
-        status: run.status,
-        attempt: run.attempt,
-        startedAt: run.startedAt.toISOString(),
-        finishedAt: run.finishedAt?.toISOString() ?? null,
-        durationMs: run.durationMs,
-        created: run.created,
-        updated: run.updated,
-        unchanged: run.unchanged,
-        invalid: run.invalid,
-        errors: run.errors,
-        errorCodes: run.errorCodes as Record<string, number>,
-        errorCode: run.errorCode,
-        failureKind: run.failureKind,
-        stopReason: run.stopReason,
-        details:
-          (run.details as Record<string, number | boolean> | null) ?? null,
-      })),
+      recentRuns: row.syncRuns.map(toRunView),
       hasCredential: row.credential !== null,
       urlListCount: row.kind === 'PUBLIC' ? row._count.publicUrls : null,
       syncNotBefore: row.syncNotBefore?.toISOString() ?? null,
     };
+  }
+
+  /**
+   * Run history of one source (HU-058, HU-036), newest first: status,
+   * duration, attempts, counts and error codes. Never secrets or content.
+   */
+  async runs(sourceId: string, limit = 50): Promise<SourceRunView[]> {
+    const source = await this.prisma.source.findUnique({
+      where: { id: sourceId },
+      select: { id: true },
+    });
+    if (!source) throw new SourceRegistryError('SOURCE_NOT_FOUND');
+    const rows = await this.prisma.syncRun.findMany({
+      where: { sourceId },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      take: Math.min(Math.max(limit, 1), 200),
+    });
+    return rows.map(toRunView);
   }
 
   // ---- registration (HU-030) -----------------------------------------
@@ -382,9 +437,12 @@ export class SourceRegistryService {
         if (source.kind !== 'PUBLIC') {
           throw new SourceRegistryError('NOT_PUBLIC_SOURCE');
         }
+        // A REVOKED public source is enabled again only by a new verification
+        // (HU-058).
         if (
           source.status !== 'PENDING_VERIFICATION' &&
-          source.status !== 'ACTIVE'
+          source.status !== 'ACTIVE' &&
+          source.status !== 'REVOKED'
         ) {
           throw new SourceRegistryError('INVALID_STATE');
         }
@@ -398,7 +456,7 @@ export class SourceRegistryService {
           },
           select: { id: true },
         });
-        const activating = source.status === 'PENDING_VERIFICATION';
+        const activating = source.status !== 'ACTIVE';
         if (activating) {
           await tx.source.update({
             where: { id: sourceId },
@@ -559,19 +617,22 @@ export class SourceRegistryService {
     if (!source) throw new SourceRegistryError('SOURCE_NOT_FOUND');
     if (source.status !== 'PAUSED')
       throw new SourceRegistryError('INVALID_STATE');
+    // A private integration of a suspended supplier resumes as SUSPENDED, as
+    // the subscription sweep would leave it. A public source resumes only with
+    // permission evidence of less than 90 days; otherwise it waits for a new
+    // verification (HU-058).
+    let to: SourceStatus = 'ACTIVE';
     if (source.kind === 'PUBLIC') {
       const evidence = source.permissionEvidence[0];
       if (!evidence || isEvidenceExpired(evidence, this.clock.now())) {
-        // A public source never syncs without verified, current evidence.
-        throw new SourceRegistryError('EVIDENCE_REQUIRED');
+        to = 'PENDING_VERIFICATION';
       }
+    } else if (
+      source.isPrivateIntegration &&
+      source.supplier.status === 'SUSPENDED'
+    ) {
+      to = 'SUSPENDED';
     }
-    // A private integration of a suspended supplier resumes as SUSPENDED, as
-    // the subscription sweep would leave it.
-    const to: SourceStatus =
-      source.isPrivateIntegration && source.supplier.status === 'SUSPENDED'
-        ? 'SUSPENDED'
-        : 'ACTIVE';
     await this.changeStatus({
       sourceId,
       from: ['PAUSED'],
@@ -579,6 +640,60 @@ export class SourceRegistryService {
       reason: text,
       action: 'source.resumed',
       actorUserId,
+    });
+    // The publications of a private integration come back only when a full
+    // reconciliation sees them again (never immediately).
+    if (to === 'ACTIVE' && source.isPrivateIntegration) {
+      await this.reconciliation?.requestFullSync(sourceId, 'SOURCE_RESUMED');
+    }
+    return this.detail(sourceId);
+  }
+
+  /**
+   * A PLATFORM_ADMIN revokes a source whose permission was withdrawn
+   * (HU-058): REVOKED, its publications NOT_CURRENT at once and, for a private
+   * integration, its credentials deleted. A public source is enabled again
+   * only by a new verification.
+   */
+  async revoke(
+    actorUserId: string,
+    sourceId: string,
+    reason: unknown,
+  ): Promise<SourceDetailView> {
+    const text = reasonOf(reason);
+    await this.store.withLock(`source.registry:${sourceId}`, async () => {
+      const from = await this.prisma.source.findUnique({
+        where: { id: sourceId },
+        select: { status: true, supplierId: true, isPrivateIntegration: true },
+      });
+      if (!from) throw new SourceRegistryError('SOURCE_NOT_FOUND');
+      if (from.status === 'REVOKED') {
+        throw new SourceRegistryError('INVALID_STATE');
+      }
+      await this.store.transaction((repo) => repo.revokeSource(sourceId));
+      await this.prisma.$transaction([
+        this.prisma.source.update({
+          where: { id: sourceId },
+          data: { statusReason: text, statusChangedAt: this.clock.now() },
+        }),
+        this.prisma.auditEvent.create({
+          data: {
+            actorUserId,
+            action: 'source.revoked',
+            result: 'success',
+            targetType: 'source',
+            targetId: sourceId,
+            metadata: {
+              supplierId: from.supplierId,
+              from: from.status,
+              to: 'REVOKED',
+              reason: text,
+              via: 'platform',
+              storedAccessRemoved: from.isPrivateIntegration,
+            } as Prisma.InputJsonObject,
+          },
+        }),
+      ]);
     });
     return this.detail(sourceId);
   }
@@ -597,7 +712,7 @@ export class SourceRegistryService {
     if (transition.to === 'REVOKED') {
       const from = await this.prisma.source.findUnique({
         where: { id: sourceId },
-        select: { status: true },
+        select: { status: true, supplierId: true },
       });
       if (!from) return { changed: false };
       if (from.status === 'REVOKED') return { changed: false };
@@ -616,6 +731,7 @@ export class SourceRegistryService {
           targetType: 'source',
           targetId: sourceId,
           metadata: {
+            supplierId: from.supplierId,
             from: from.status,
             to: 'REVOKED',
             reason: transition.reason,
@@ -654,7 +770,7 @@ export class SourceRegistryService {
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.source.findUnique({
         where: { id: input.sourceId },
-        select: { status: true },
+        select: { status: true, supplierId: true },
       });
       if (!current) throw new SourceRegistryError('SOURCE_NOT_FOUND');
       // The state may have moved while the caller decided: only a source
@@ -679,6 +795,7 @@ export class SourceRegistryService {
           targetType: 'source',
           targetId: input.sourceId,
           metadata: {
+            supplierId: current.supplierId,
             from: current.status,
             to: input.to,
             reason: input.reason,

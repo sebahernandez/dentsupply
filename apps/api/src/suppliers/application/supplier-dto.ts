@@ -5,7 +5,10 @@ import type {
   SupplierRequestStatus,
   SupplierRole,
 } from '@dentsupply/db';
-import type { SubscriptionStatus } from '@dentsupply/catalog';
+import type {
+  IntegrationHealth,
+  SubscriptionStatus,
+} from '@dentsupply/catalog';
 import {
   supplierInvitationView,
   type SupplierInvitationView,
@@ -64,6 +67,8 @@ export const toSupplierRequestDto = (row: {
 /** What the staff sees in the queue: the request plus who sent it. */
 export interface StaffSupplierRequestDto extends SupplierRequestDto {
   requester: { id: string; name: string; email: string };
+  /** Who decided (HU-057): null while PENDING or when the account was deleted. */
+  decidedBy: { id: string; name: string } | null;
   decisionNote: string | null;
   supplierId: string | null;
 }
@@ -71,6 +76,7 @@ export interface StaffSupplierRequestDto extends SupplierRequestDto {
 export const toStaffSupplierRequestDto = (
   row: Parameters<typeof toSupplierRequestDto>[0] & {
     requester: { id: string; name: string; email: string };
+    decidedBy?: { id: string; name: string } | null;
     decisionNote: string | null;
     supplierId: string | null;
   },
@@ -82,6 +88,9 @@ export const toStaffSupplierRequestDto = (
     name: row.requester.name,
     email: row.requester.email,
   },
+  decidedBy: row.decidedBy
+    ? { id: row.decidedBy.id, name: row.decidedBy.name }
+    : null,
   decisionNote: row.decisionNote,
   supplierId: row.supplierId,
 });
@@ -192,6 +201,8 @@ export interface SourceDto {
   isPrivateIntegration: boolean;
   domain: string | null;
   lastSync: LastSyncDto | null;
+  /** One health for a private integration (HU-054); null for public sources. */
+  health: IntegrationHealth | null;
 }
 
 export const toSourceDto = (
@@ -204,6 +215,7 @@ export const toSourceDto = (
     domain: string | null;
   },
   lastSync: LastSyncDto | null,
+  health: IntegrationHealth | null = null,
 ): SourceDto => ({
   id: row.id,
   name: row.name,
@@ -212,4 +224,5 @@ export const toSourceDto = (
   isPrivateIntegration: row.isPrivateIntegration,
   domain: row.domain,
   lastSync,
+  health,
 });
