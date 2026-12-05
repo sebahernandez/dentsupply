@@ -111,6 +111,11 @@ jobs:
       - name: Install Playwright browser
         run: pnpm --filter @dentsupply/web exec playwright install --with-deps chromium
 
+      # One e2e suite at a time (the root script passes --concurrency=1): the
+      # suites share Postgres, Redis, RustFS, Mailpit and the web e2e ports, so
+      # running them concurrently could make them truncate each other's data.
+      # OCR needs no system package: Tesseract runs as WebAssembly from
+      # node_modules (tesseract.js), so the runner needs nothing extra.
       - name: E2E tests
         run: pnpm test:e2e
 
