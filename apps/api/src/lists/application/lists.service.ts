@@ -298,11 +298,17 @@ export class ListsService {
     });
     if (!row) throw new NotFoundException();
     const extension = row.format === 'TEXT' ? '.txt' : '';
-    const url = await this.storage.signedDownloadUrl(row.storageKey, {
-      expiresInSeconds: SIGNED_URL_TTL_SECONDS,
-      filename: row.originalFilename ?? `${row.name}${extension}`,
-      contentType: FORMAT_MIME[row.format],
-    });
+    let url: string;
+    try {
+      url = await this.storage.signedDownloadUrl(row.storageKey, {
+        expiresInSeconds: SIGNED_URL_TTL_SECONDS,
+        filename: row.originalFilename ?? `${row.name}${extension}`,
+        contentType: FORMAT_MIME[row.format],
+      });
+    } catch (error) {
+      if (error instanceof TransientIngestionError) throw storageUnavailable();
+      throw error;
+    }
     return {
       url,
       expiresAt: new Date(

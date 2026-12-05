@@ -151,22 +151,32 @@ export class S3ObjectStorage implements ObjectStorage {
     }
   }
 
-  signedDownloadUrl(key: string, options: SignedUrlOptions): Promise<string> {
+  async signedDownloadUrl(
+    key: string,
+    options: SignedUrlOptions,
+  ): Promise<string> {
     const disposition = options.filename
       ? `attachment; filename*=UTF-8''${encodeURIComponent(options.filename)}`
       : 'attachment';
-    return getSignedUrl(
-      this.signer,
-      new GetObjectCommand({
-        Bucket: this.config.bucket,
-        Key: key,
-        ResponseContentDisposition: disposition,
-        ...(options.contentType
-          ? { ResponseContentType: options.contentType }
-          : {}),
-      }),
-      { expiresIn: options.expiresInSeconds },
-    );
+    try {
+      return await getSignedUrl(
+        this.signer,
+        new GetObjectCommand({
+          Bucket: this.config.bucket,
+          Key: key,
+          ResponseContentDisposition: disposition,
+          ...(options.contentType
+            ? { ResponseContentType: options.contentType }
+            : {}),
+        }),
+        { expiresIn: options.expiresInSeconds },
+      );
+    } catch (error) {
+      // Signing needs the credentials provider; an outage there is transient.
+      throw new TransientIngestionError('storage sign failed', {
+        cause: error,
+      });
+    }
   }
 }
 
@@ -177,7 +187,12 @@ export class MemoryObjectStorage implements ObjectStorage {
     { bytes: Uint8Array; contentType: string }
   >();
   /** Keys for which put/get/delete fail, to exercise transient errors. */
-  failing: { get?: boolean; put?: boolean; delete?: boolean } = {};
+  failing: {
+    get?: boolean;
+    put?: boolean;
+    delete?: boolean;
+    sign?: boolean;
+  } = {};
 
   constructor(private readonly now: () => Date = () => new Date()) {}
 
@@ -210,6 +225,9 @@ export class MemoryObjectStorage implements ObjectStorage {
   }
 
   signedDownloadUrl(key: string, options: SignedUrlOptions): Promise<string> {
+    if (this.failing.sign) {
+      return Promise.reject(new TransientIngestionError('storage sign failed'));
+    }
     const expires =
       Math.floor(this.now().getTime() / 1000) + options.expiresInSeconds;
     return Promise.resolve(
