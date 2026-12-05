@@ -10,6 +10,12 @@ import {
   type Actor,
 } from '../support/clinics.js';
 import {
+  compare,
+  seedOffer,
+  seedVersion,
+  supplier as seedSupplier,
+} from '../support/comparison.js';
+import {
   addSupplierMember,
   createPrivateSource,
   createSupplier,
@@ -49,6 +55,16 @@ export interface IdBundle {
   listId: string;
   listItemId: string;
   listWarningId: string;
+  /** A's comparison run, its draft and contact channel (HU-043..HU-050). */
+  runId: string;
+  draftId: string;
+  channelId: string;
+  /** Item of A's version 2 and an offer A approved for it. */
+  comparisonItemId: string;
+  approvedPublicationId: string;
+  /** Item of A's version 2 with two variants, one of them chosen (HU-044). */
+  variantItemId: string;
+  choiceVariantId: string;
   /** Supplier Alfa (owner `supplier.owner`) and its private resources (HU-041). */
   supplierId: string;
   supplierMemberId: string;
@@ -305,6 +321,79 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
     listWarningId: list.warnings[0]!.id,
   };
 
+  // A's comparison data (HU-043..HU-050): a version with offers, a run, its
+  // selection, an RFQ draft, one approval and a supplier channel.
+  const cotiza = seedSupplier('Proveedor Cotiza Secreto');
+  await t.prisma.supplier.create({
+    data: {
+      id: cotiza.supplierId,
+      name: cotiza.supplierName,
+      kind: 'EXTERNAL',
+    },
+  });
+  const channel = await t.prisma.supplierContactChannel.create({
+    data: {
+      supplierId: cotiza.supplierId,
+      kind: 'WHATSAPP',
+      value: '56977665544',
+    },
+  });
+  const approved = seedOffer(cotiza, { level: 'POSSIBLE', price: '1000' });
+  const comparisonVersion = await seedVersion(
+    t,
+    a,
+    [
+      {
+        description: 'cotización secreta de alicia',
+        offers: [seedOffer(cotiza, { price: '9999' }), approved],
+      },
+      {
+        description: 'variantes secretas de alicia',
+        variants: [
+          [seedOffer(cotiza, { price: '4000' })],
+          [seedOffer(cotiza, { price: '3000' })],
+        ],
+      },
+    ],
+    { listId: list.id, number: 2 },
+  );
+  await a
+    .req(
+      'put',
+      `/lists/${list.id}/versions/2/items/${comparisonVersion.itemIds[0]}/approvals/${approved.publicationId}`,
+      {},
+    )
+    .expect(200);
+  const variantItemId = comparisonVersion.itemIds[1] as string;
+  const choiceVariantId = comparisonVersion.variantIds[1]?.[0] as string;
+  await a
+    .req(
+      'put',
+      `/lists/${list.id}/versions/2/items/${variantItemId}/variant-choices`,
+      { variantIds: [choiceVariantId] },
+    )
+    .expect(200);
+  const run = (await compare(a, comparisonVersion).expect(201)).body.run;
+  await a
+    .req('post', `/lists/${list.id}/comparisons/${run.id}/selection`, {
+      strategy: 'MIN_COST',
+    })
+    .expect(201);
+  const draft = (
+    await a
+      .req('post', `/lists/${list.id}/comparisons/${run.id}/drafts`, {})
+      .expect(201)
+  ).body.drafts[0] as { id: string; body: string };
+  const comparisonIds = {
+    runId: run.id as string,
+    draftId: draft.id,
+    channelId: channel.id,
+    comparisonItemId: comparisonVersion.itemIds[0] as string,
+    approvedPublicationId: approved.publicationId,
+    variantItemId,
+    choiceVariantId,
+  };
+
   const clinicId = await createClinic(b, { name: 'Clínica Compartida' });
   const aMembership = await addMember(t, b, clinicId, a, 'MEMBER');
   const bMembership = (
@@ -447,6 +536,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       token: sharedInvite.token,
       historyEntryId: historyEntry.id,
       ...listIds,
+      ...comparisonIds,
       ...supplierIds,
       ...catalog,
     },
@@ -459,6 +549,7 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       token: aInvite.token,
       historyEntryId: historyEntry.id,
       ...listIds,
+      ...comparisonIds,
       ...supplierIds,
       ...catalog,
     },
@@ -475,6 +566,13 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       listId: randomUUID(),
       listItemId: randomUUID(),
       listWarningId: randomUUID(),
+      runId: randomUUID(),
+      draftId: randomUUID(),
+      channelId: randomUUID(),
+      comparisonItemId: randomUUID(),
+      approvedPublicationId: randomUUID(),
+      variantItemId: randomUUID(),
+      choiceVariantId: randomUUID(),
       supplierId: randomUUID(),
       supplierMemberId: randomUUID(),
       supplierInvitationId: randomUUID(),
@@ -506,6 +604,12 @@ export async function buildWorld(t: TestApp): Promise<IsolationWorld> {
       list.id,
       'Lista secreta de alicia',
       'insumo secreto de alicia',
+      'cotización secreta de alicia',
+      'Proveedor Cotiza Secreto',
+      cotiza.supplierId,
+      run.id,
+      draft.id,
+      draft.body,
       // Supplier Alfa's private data (must never reach another supplier).
       alfa.supplierId,
       'Proveedor Alfa Secreto SpA',
@@ -571,6 +675,33 @@ export async function snapshot(world: IsolationWorld): Promise<string> {
     listFiles: [...world.t.storage.objects.keys()]
       .filter((key) => key.startsWith(`lists/${world.a.userId}/`))
       .sort(),
+    // A's comparisons: runs, approvals, selections, drafts and their opens.
+    comparisonRuns: await prisma.comparisonRun.findMany({
+      where: { ownerId: world.a.userId },
+      orderBy: { id: 'asc' },
+    }),
+    comparisonApprovals: await prisma.comparisonApproval.findMany({
+      where: { ownerId: world.a.userId },
+      orderBy: { id: 'asc' },
+    }),
+    comparisonVariantChoices: await prisma.comparisonVariantChoice.findMany({
+      where: { ownerId: world.a.userId },
+      orderBy: { id: 'asc' },
+    }),
+    comparisonSelections: await prisma.comparisonSelection.findMany({
+      where: { ownerId: world.a.userId },
+      orderBy: { id: 'asc' },
+    }),
+    rfqDrafts: await prisma.rfqDraft.findMany({
+      where: { ownerId: world.a.userId },
+      orderBy: { id: 'asc' },
+    }),
+    rfqDraftOpens: await prisma.rfqDraftOpen.findMany({
+      orderBy: { id: 'asc' },
+    }),
+    comparisonAudit: await prisma.auditEvent.count({
+      where: { action: { startsWith: 'comparison.' } },
+    }),
     // A's private search history (HU-003).
     searchHistory: await prisma.searchHistoryEntry.findMany({
       where: { userId: world.a.userId },

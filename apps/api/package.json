@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@dentsupply/catalog": "workspace:*",
+    "@dentsupply/comparison": "workspace:*",
     "@dentsupply/db": "workspace:*",
     "@dentsupply/egress": "workspace:*",
     "@dentsupply/ingestion": "workspace:*",

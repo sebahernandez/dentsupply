@@ -327,6 +327,138 @@ export const ISOLATION_ENDPOINTS: IsolationEndpoint[] = [
     path: (ids) => `/lists/${ids.listId}/versions/1/refresh-results`,
     body: () => ({}),
   },
+  // --- comparison, approvals, selection and RFQ drafts (HU-043..HU-050) ---
+  {
+    route: 'POST /lists/:listId/versions/:number/comparisons',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/versions/2/comparisons`,
+    body: () => ({}),
+  },
+  {
+    route: 'GET /lists/:listId/comparisons',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/comparisons`,
+  },
+  {
+    route: 'GET /lists/:listId/comparisons/:runId',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/comparisons/${ids.runId}`,
+  },
+  {
+    route: 'GET /lists/:listId/versions/:number/approvals',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/versions/2/approvals`,
+  },
+  {
+    route:
+      'PUT /lists/:listId/versions/:number/items/:itemId/approvals/:offerId',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/versions/2/items/${ids.comparisonItemId}/approvals/${ids.approvedPublicationId}`,
+    body: () => ({}),
+  },
+  {
+    route:
+      'DELETE /lists/:listId/versions/:number/items/:itemId/approvals/:offerId',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/versions/2/items/${ids.comparisonItemId}/approvals/${ids.approvedPublicationId}`,
+  },
+  {
+    route: 'GET /lists/:listId/versions/:number/variant-choices',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/versions/2/variant-choices`,
+  },
+  {
+    route: 'PUT /lists/:listId/versions/:number/items/:itemId/variant-choices',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/versions/2/items/${ids.variantItemId}/variant-choices`,
+    body: (ids) => ({ variantIds: [ids.choiceVariantId] }),
+  },
+  {
+    route:
+      'DELETE /lists/:listId/versions/:number/items/:itemId/variant-choices',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/versions/2/items/${ids.variantItemId}/variant-choices`,
+  },
+  {
+    route: 'POST /lists/:listId/comparisons/:runId/selection',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/comparisons/${ids.runId}/selection`,
+    body: () => ({ strategy: 'MIN_SUPPLIERS', replaceExisting: true }),
+  },
+  {
+    route: 'GET /lists/:listId/comparisons/:runId/selection',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/comparisons/${ids.runId}/selection`,
+  },
+  {
+    route: 'PUT /lists/:listId/comparisons/:runId/selection/items/:itemId',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/comparisons/${ids.runId}/selection/items/${ids.comparisonItemId}`,
+    body: () => ({ version: 1, publicationId: null }),
+  },
+  {
+    route:
+      'POST /lists/:listId/comparisons/:runId/selection/items/:itemId/suggestion',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/comparisons/${ids.runId}/selection/items/${ids.comparisonItemId}/suggestion`,
+    body: () => ({ version: 1 }),
+  },
+  {
+    route: 'POST /lists/:listId/comparisons/:runId/selection/reset',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/comparisons/${ids.runId}/selection/reset`,
+    body: () => ({ version: 1 }),
+  },
+  {
+    route: 'POST /lists/:listId/comparisons/:runId/drafts',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/comparisons/${ids.runId}/drafts`,
+    body: () => ({ confirmRegenerate: true }),
+  },
+  {
+    route: 'GET /lists/:listId/comparisons/:runId/drafts',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/comparisons/${ids.runId}/drafts`,
+  },
+  {
+    route: 'GET /lists/:listId/comparisons/:runId/drafts/:draftId',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/comparisons/${ids.runId}/drafts/${ids.draftId}`,
+  },
+  {
+    route: 'PATCH /lists/:listId/comparisons/:runId/drafts/:draftId',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/comparisons/${ids.runId}/drafts/${ids.draftId}`,
+    body: () => ({ body: 'Texto hackeado' }),
+  },
+  {
+    route: 'GET /lists/:listId/comparisons/:runId/drafts/:draftId/channels',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/comparisons/${ids.runId}/drafts/${ids.draftId}/channels`,
+  },
+  {
+    route: 'POST /lists/:listId/comparisons/:runId/drafts/:draftId/links',
+    kind: 'owner-resource',
+    path: (ids) =>
+      `/lists/${ids.listId}/comparisons/${ids.runId}/drafts/${ids.draftId}/links`,
+    body: (ids) => ({ channelId: ids.channelId }),
+  },
+  {
+    // Last: it deletes A's run if it were ever allowed through.
+    route: 'DELETE /lists/:listId/comparisons/:runId',
+    kind: 'owner-resource',
+    path: (ids) => `/lists/${ids.listId}/comparisons/${ids.runId}`,
+  },
   // --- search history (private to the owner, HU-003) ---
   {
     route: 'GET /search/history',

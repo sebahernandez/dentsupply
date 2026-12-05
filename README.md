@@ -158,6 +158,19 @@ Backend and worker (task 08a); the screens are described under "Private lists sc
 - **Offer search of a confirmed version (HU-021)**: confirming only freezes the version and records a `version_search_requests` row in the same transaction; the worker runs `ingestion.search-version` with the shared engine of `packages/search` (same retries, token guard and 10-minute sweep). Poll `GET /lists/:id/versions/:n` for `searchStatus` (PENDING, RUNNING, DONE, PARTIAL, FAILED) and each item's `searchStatus`; `POST .../refresh-results` re-searches only unfinished items (or all when everything is DONE).
 - **Tests**: `pnpm --filter @dentsupply/ingestion test` (unit + real Tesseract and pdf.js; the real S3 test is skipped when the compose storage is down), `pnpm --filter @dentsupply/api test:e2e` (needs Postgres), `pnpm --filter @dentsupply/worker test:e2e` (needs Redis).
 
+## Dual comparison and RFQ drafts (task 09a: HU-043..HU-050)
+
+Backend only (the screens are task 09b). No worker and no new infrastructure: everything runs inside the request.
+
+- **Modules**: `packages/comparison` (pure domain: exact-decimal pack math, eligibility, both strategies, selection, RFQ text and contact links; reads the stored search of a version) and `apps/api/src/comparison` (HTTP and persistence). Tables `comparison_runs`, `comparison_approvals`, `comparison_variant_choices`, `comparison_selections`, `rfq_drafts`, `rfq_draft_opens`; a trigger rejects every UPDATE of a run.
+- **Source of truth**: a run uses ONLY the offers stored in the confirmed version (`search` of each item); the catalog is never queried. To compare with current prices, refresh the version search first (HU-021).
+- **Supplier id**: `OfferView` now carries `supplierId`, `code` and `brand`. A version searched before that has offers without `supplierId`: comparing it answers `409 SEARCH_RESULTS_OUTDATED` (refresh the results and compare again); suppliers are never grouped by name.
+- **Variants (HU-044/HU-046)**: an item whose stored search returns more than one catalog variant does not take part in any strategy (reason `CHOOSE_VARIANT`, warning `VARIANT_CHOICE_REQUIRED`) until the owner chooses acceptable variants (`PUT/DELETE .../items/:itemId/variant-choices`, `GET .../variant-choices`). The choice follows the approvals lifecycle (per item and version, kept on refresh, never copied to a new version, audited, stored in each run as `variantChoicesUsed`). A chosen variant that no longer appears has no effect (`VARIANT_CHOICE_UNAVAILABLE`). Offers outside any variant (unclassified, alternatives) are not variant-gated: they follow only the HU-046 approval rules, but never while the item waits for a choice. A single variant needs no choice.
+- **Concurrency**: the version/owner pair is serialized with a PostgreSQL advisory lock; a request that arrives while another is computing waits and returns the same run.
+- **Privacy**: every route hangs from `/lists/:listId` and is scoped to the caller; others (a clinic ADMIN included) get the same 404. All routes are in the isolation suite.
+- **Never**: sums shipping, applies a tax rate, converts currency, invents price, stock or delivery, or sends anything. A draft has no "sent" state; the server only returns links (`wa.me`, `mailto`) that the user opens, and a private record of each opening.
+- **Tests**: `pnpm --filter @dentsupply/comparison test` (unit), `pnpm --filter @dentsupply/api test:e2e` (needs Postgres).
+
 ## Web (apps/web)
 
 Next.js 16 (App Router, Cache Components) with Tailwind and shadcn/ui (base-nova style). Pages are thin server components that render client **containers** (`src/features/*/*-container.tsx`: data fetching, API-error mapping, navigation) wrapping **presentational** components (forms, tables, views that only receive props). All UI copy is Spanish; every API error code maps to its message in one place (`src/lib/errors/messages.ts`), the typed API client lives in `src/lib/api/`.

@@ -9,6 +9,8 @@ export {
   BrandMatch,
   ClinicInvitationStatus,
   ClinicRole,
+  ComparisonApprovalLevel,
+  ComparisonStrategy,
   ContactChannelKind,
   IdentifierKind,
   LinkOrigin,

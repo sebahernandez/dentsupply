@@ -55,17 +55,22 @@ model User {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
-  sessions              Session[]
-  accounts              Account[]
-  oneTimeTokens         OneTimeToken[]
-  auditEvents           AuditEvent[]
-  clinicMemberships     ClinicMembership[]
-  sentClinicInvitations ClinicInvitation[]
-  platformRoles         PlatformRoleAssignment[]
-  matchReports          MatchReport[]
-  decidedMatchLinks     PublicationMatchLink[]
-  searchHistory         SearchHistoryEntry[]
-  productLists          ProductList[]
+  sessions                 Session[]
+  accounts                 Account[]
+  oneTimeTokens            OneTimeToken[]
+  auditEvents              AuditEvent[]
+  clinicMemberships        ClinicMembership[]
+  sentClinicInvitations    ClinicInvitation[]
+  platformRoles            PlatformRoleAssignment[]
+  matchReports             MatchReport[]
+  decidedMatchLinks        PublicationMatchLink[]
+  searchHistory            SearchHistoryEntry[]
+  productLists             ProductList[]
+  comparisonRuns           ComparisonRun[]
+  comparisonApprovals      ComparisonApproval[]
+  comparisonVariantChoices ComparisonVariantChoice[]
+  comparisonSelections     ComparisonSelection[]
+  rfqDrafts                RfqDraft[]
 
   supplierMembership        SupplierMembership?
   supplierRequests          SupplierRequest[]          @relation("SupplierRequestRequester")
@@ -1337,9 +1342,10 @@ model ProductList {
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @default(now())
 
-  items    ProductListItem[]
-  warnings ProductListWarning[]
-  versions ProductListVersion[]
+  items          ProductListItem[]
+  warnings       ProductListWarning[]
+  versions       ProductListVersion[]
+  comparisonRuns ComparisonRun[]
 
   @@index([ownerId, updatedAt(sort: Desc)])
   @@index([status, processingStartedAt])
@@ -1397,23 +1403,26 @@ model ProductListWarning {
 /// snapshot (see the migration trigger); only the search results of an item may
 /// be refreshed.
 model ProductListVersion {
-  id                     String                   @id @default(uuid()) @db.Uuid
-  listId                 String                   @db.Uuid
-  list                   ProductList              @relation(fields: [listId], references: [id], onDelete: Cascade)
-  number                 Int
-  itemCount              Int
-  confirmedAt            DateTime
+  id                       String                    @id @default(uuid()) @db.Uuid
+  listId                   String                    @db.Uuid
+  list                     ProductList               @relation(fields: [listId], references: [id], onDelete: Cascade)
+  number                   Int
+  itemCount                Int
+  confirmedAt              DateTime
   /// When the offers were last searched for this version.
-  searchedAt             DateTime?
-  searchStatus           VersionSearchStatus      @default(PENDING)
+  searchedAt               DateTime?
+  searchStatus             VersionSearchStatus       @default(PENDING)
   /// Request that owns the search now (outbox row id); idempotency key.
-  searchActiveRequestId  String?                  @db.Uuid
+  searchActiveRequestId    String?                   @db.Uuid
   /// Proof of the current claim: only its holder may write search results.
-  searchToken            String?                  @db.Uuid
-  searchStartedAt        DateTime?
-  searchAttempts         Int                      @default(0)
-  searchFailureReference String?
-  items                  ProductListVersionItem[]
+  searchToken              String?                   @db.Uuid
+  searchStartedAt          DateTime?
+  searchAttempts           Int                       @default(0)
+  searchFailureReference   String?
+  items                    ProductListVersionItem[]
+  comparisonRuns           ComparisonRun[]
+  comparisonApprovals      ComparisonApproval[]
+  comparisonVariantChoices ComparisonVariantChoice[]
 
   @@unique([listId, number])
   @@map("product_list_versions")
@@ -1439,6 +1448,9 @@ model ProductListVersionItem {
   search       Json?
   searchedAt   DateTime?
   searchStatus ItemSearchStatus   @default(PENDING)
+
+  approvals      ComparisonApproval[]
+  variantChoices ComparisonVariantChoice[]
 
   @@index([versionId, position])
   @@map("product_list_version_items")
@@ -1480,4 +1492,166 @@ model VersionSearchRequest {
 
   @@index([enqueuedAt, createdAt])
   @@map("version_search_requests")
+}
+
+// ---------------------------------------------------------------------------
+// Dual comparison and editable RFQ drafts (task 09a: HU-043..HU-050). Every
+// row belongs to ONE user (`ownerId`): another user, a clinic ADMIN included,
+// gets a plain 404. Nothing here is ever sent to a supplier: drafts are text
+// the owner opens in WhatsApp or e-mail by their own action.
+// ---------------------------------------------------------------------------
+
+enum ComparisonStrategy {
+  MIN_COST
+  MIN_SUPPLIERS
+}
+
+/// Level of an approved offer (HU-046); an unclassified offer counts as POSSIBLE.
+enum ComparisonApprovalLevel {
+  POSSIBLE
+  ALTERNATIVE
+  UNCLASSIFIED
+}
+
+/// One comparison of a confirmed version (HU-043, HU-050): a fixed copy of what
+/// took part and of both strategy results, computed once inside the request.
+/// A database trigger rejects every UPDATE. Deleting it removes its selection
+/// and drafts.
+model ComparisonRun {
+  id                  String              @id @default(uuid()) @db.Uuid
+  ownerId             String              @db.Uuid
+  owner               User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  listId              String              @db.Uuid
+  list                ProductList         @relation(fields: [listId], references: [id], onDelete: Cascade)
+  versionId           String              @db.Uuid
+  version             ProductListVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  versionNumber       Int
+  /// "Fecha": when the comparison was made.
+  createdAt           DateTime            @default(now())
+  /// Search status of the version when it was compared (PARTIAL/FAILED warn).
+  versionSearchStatus VersionSearchStatus
+  /// Per item: participating offers copied in full, counts and reasons for the
+  /// rest (HU-050).
+  items               Json
+  /// { minCost, minSuppliers } results of both strategies.
+  strategies          Json
+  /// Approvals that made an offer participate: [{ approvalId, itemId, ... }].
+  approvalsUsed       Json
+  /// Variant choices that restricted the items of this run (HU-044/HU-046):
+  /// [{ choiceId, itemId, variantId, chosenAt }].
+  variantChoicesUsed  Json                @default("[]")
+  warnings            Json
+  /// Light columns of the history list (coverage, totals, suppliers).
+  summary             Json
+
+  selection ComparisonSelection?
+  drafts    RfqDraft[]
+
+  @@index([listId, createdAt(sort: Desc)])
+  @@index([versionId, ownerId])
+  @@map("comparison_runs")
+}
+
+/// An offer the owner approved for ONE item of ONE version (HU-046). It never
+/// touches the catalog, other users or other versions. Revoking deletes the
+/// row; who approved or revoked, when, which item and offer and its level stay
+/// in the audit events.
+model ComparisonApproval {
+  id            String                  @id @default(uuid()) @db.Uuid
+  ownerId       String                  @db.Uuid
+  owner         User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  versionId     String                  @db.Uuid
+  version       ProductListVersion      @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  itemId        String                  @db.Uuid
+  item          ProductListVersionItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// Publication the offer comes from; not a foreign key on purpose: the
+  /// stored search is the source of truth and the publication may disappear.
+  publicationId String                  @db.Uuid
+  level         ComparisonApprovalLevel
+  approvedAt    DateTime                @default(now())
+
+  @@unique([itemId, publicationId])
+  @@index([versionId])
+  @@map("comparison_approvals")
+}
+
+/// A catalog variant the owner accepts for ONE item of ONE version (HU-044,
+/// HU-046). Same lifecycle as an approval: it applies to every later run of the
+/// version, survives a search refresh, never moves to a new version. Changing
+/// it deletes/creates rows; who and when stay here and in the audit events.
+model ComparisonVariantChoice {
+  id        String                 @id @default(uuid()) @db.Uuid
+  ownerId   String                 @db.Uuid
+  owner     User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  versionId String                 @db.Uuid
+  version   ProductListVersion     @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  itemId    String                 @db.Uuid
+  item      ProductListVersionItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// Catalog variant id as the stored search shows it; not a foreign key on
+  /// purpose (the stored search is the source of truth).
+  variantId String                 @db.Uuid
+  chosenAt  DateTime               @default(now())
+
+  @@unique([itemId, variantId])
+  @@index([versionId])
+  @@map("comparison_variant_choices")
+}
+
+/// The editable selection of a run (HU-047): one per run, autosaved, with an
+/// optimistic `version`. `picks` maps item id to publication id (or null).
+model ComparisonSelection {
+  id            String             @id @default(uuid()) @db.Uuid
+  runId         String             @unique @db.Uuid
+  run           ComparisonRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  ownerId       String             @db.Uuid
+  owner         User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  startStrategy ComparisonStrategy
+  picks         Json
+  version       Int                @default(1)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @default(now())
+
+  @@map("comparison_selections")
+}
+
+/// A request-for-quotation draft for one supplier of a selection (HU-048). It
+/// is only text: it never counts as sent (there is no such state).
+model RfqDraft {
+  id               String        @id @default(uuid()) @db.Uuid
+  ownerId          String        @db.Uuid
+  owner            User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  runId            String        @db.Uuid
+  run              ComparisonRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  /// Registered supplier (not a foreign key: the draft outlives its changes).
+  supplierId       String        @db.Uuid
+  supplierName     String
+  /// Items of the selection that went into the text.
+  itemIds          Json
+  subject          String
+  body             String
+  /// The selection changed after the text was generated (HU-048).
+  selectionChanged Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @default(now())
+
+  opens RfqDraftOpen[]
+
+  @@unique([runId, supplierId])
+  @@index([ownerId])
+  @@map("rfq_drafts")
+}
+
+/// Private record of the owner opening a channel (HU-049). Never shown to
+/// anyone else, never aggregated, never presented as a delivery.
+model RfqDraftOpen {
+  id          String             @id @default(uuid()) @db.Uuid
+  draftId     String             @db.Uuid
+  draft       RfqDraft           @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  channelKind ContactChannelKind
+  /// The link had no text because the original was too long.
+  withoutText Boolean            @default(false)
+  openedAt    DateTime           @default(now())
+
+  @@index([draftId, openedAt])
+  @@map("rfq_draft_opens")
 }
