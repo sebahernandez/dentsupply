@@ -242,20 +242,50 @@ El sistema SHALL cumplir: Suspender funciones privadas y sincronización; histó
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «vencimiento»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Vencimiento de la suscripción
+- **GIVEN** un proveedor cuyo período de suscripción termina, en zona horaria America/Santiago
+- **WHEN** se cumple el término sin un período siguiente
+- **THEN** sus integraciones privadas pasan a SUSPENDED y dejan de sincronizarse
+- **AND** sus publicaciones de esas integraciones pasan a NOT_CURRENT y salen de búsquedas y de las actualizaciones de búsqueda de listas
+- **AND** las credenciales se conservan cifradas sin uso.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Webhooks durante la suspensión
+- **GIVEN** una integración Shopify SUSPENDED
+- **WHEN** llega un webhook
+- **THEN** se verifica su firma pero no se procesa ni modifica publicaciones.
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Históricos conservados
+- **GIVEN** publicaciones NOT_CURRENT por vencimiento y comparaciones o borradores de RFQ guardados que las usaron
+- **WHEN** un profesional abre esas comparaciones o borradores
+- **THEN** ve las instantáneas guardadas sin cambios
+- **AND** las publicaciones y su historial siguen almacenados.
+
+#### Scenario: Fuente pública independiente
+- **GIVEN** un proveedor vencido con una fuente pública permitida
+- **WHEN** se ejecuta una búsqueda
+- **THEN** la fuente pública sigue sincronizándose y sus publicaciones siguen apareciendo.
+
+#### Scenario: Panel durante la suspensión
+- **GIVEN** un miembro de un proveedor vencido
+- **WHEN** usa el panel
+- **THEN** solo ve el estado de la suscripción
+- **AND** un OWNER o MANAGER aún puede desconectar integraciones.
+
+#### Scenario: Reactivación con reconciliación
+- **GIVEN** un proveedor vencido al que un PLATFORM_ADMIN registra un período nuevo
+- **WHEN** el período empieza
+- **THEN** sus integraciones se reactivan y se encola una reconciliación completa
+- **AND** cada publicación vuelve a estar vigente solo cuando esa reconciliación la vuelve a ver, nunca de inmediato.
+
+#### Scenario: Reactivación con refresh token vencido
+- **GIVEN** una integración Shopify suspendida por más de 90 días
+- **WHEN** el proveedor se reactiva
+- **THEN** la integración queda «Requiere reconexión» sin publicaciones vigentes hasta reconectar.
+
+#### Scenario: Avisos de vencimiento
+- **GIVEN** un período de suscripción vigente
+- **WHEN** faltan 14 y luego 3 días para su término
+- **THEN** se envía un correo a cada OWNER, una sola vez por umbral.
 
 ### Requirement: HU-057 Solicitudes
 El sistema SHALL cumplir: Administrador revisa, aprueba o rechaza proveedores con auditoría.
