@@ -238,6 +238,12 @@ El sistema SHALL exigir que el profesional apruebe explícitamente cada oferta P
 - **WHEN** se actualiza la búsqueda, se confirma una versión nueva o el titular cambia la elección
 - **THEN** la elección se mantiene al actualizar (una variante elegida que deja de aparecer queda sin efecto y se avisa), no pasa a la versión nueva, y el cambio solo afecta comparaciones posteriores, mientras cada ejecución conserva las elecciones que usó
 
+#### Scenario: Ofertas sin variante en un ítem con varias variantes
+- **GIVEN** un ítem con varias variantes y una oferta ALTERNATIVE o sin clasificar aprobada
+- **WHEN** se compara mientras el ítem todavía requiere elegir variante
+- **THEN** esa oferta no participa
+- **AND** una vez elegida al menos una variante, participa junto con las ofertas de las variantes elegidas, porque su elegibilidad depende solo de su aprobación
+
 #### Scenario: Una sola variante no requiere elección
 - **GIVEN** un ítem cuya búsqueda guardada devuelve una sola variante
 - **WHEN** se compara la versión
