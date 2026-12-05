@@ -100,20 +100,42 @@ El sistema SHALL cumplir: Ver productos, errores, estado y última sincronizaci�
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «catálogo propio»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Listado de publicaciones propias
+- **GIVEN** un miembro de un proveedor aprobado con suscripción vigente, con publicaciones de su integración privada y de su fuente pública permitida
+- **WHEN** abre el catálogo propio
+- **THEN** ve las publicaciones de todas sus fuentes, paginadas de a 50
+- **AND** puede filtrar por estado (vigente, no vigente, en revisión) y por fuente, y buscar por título o código.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Datos de cada publicación
+- **GIVEN** una publicación propia
+- **WHEN** el miembro la ve en el catálogo propio
+- **THEN** ve título, código, marca, precio tal como lo declara la fuente con moneda e IVA, estado del stock con su cantidad exacta, fuente, fecha de última verificación, estado actual y clasificación (variante vinculada, «sin clasificar» o «en revisión»).
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Errores de la última sincronización
+- **GIVEN** una fuente cuya última sincronización quedó PARTIAL o FAILED
+- **WHEN** el miembro consulta sus errores
+- **THEN** ve el estado, fecha, duración, códigos de error y cantidad de ítems con error
+- **AND** la lista de ítems con error con su identificador o URL y código, sin secretos ni contenido original.
+
+#### Scenario: Datos incompletos de la fuente
+- **GIVEN** una publicación sin precio, sin stock informado o sin clasificar
+- **WHEN** el miembro la ve
+- **THEN** se muestra «Precio por consultar», «Stock desconocido» o «sin clasificar», sin inventar valores.
+
+#### Scenario: Solo lectura
+- **GIVEN** un miembro con cualquier rol
+- **WHEN** intenta editar una publicación o su asociación al catálogo
+- **THEN** el backend no ofrece esa operación: los datos se corrigen en la tienda y las asociaciones solo las corrige un CATALOG_REVIEWER.
+
+#### Scenario: Sin suscripción vigente
+- **GIVEN** un miembro de un proveedor sin suscripción vigente
+- **WHEN** pide el catálogo propio
+- **THEN** el backend lo rechaza y solo queda visible el estado de la suscripción.
+
+#### Scenario: Catálogo de otro proveedor
+- **GIVEN** un miembro del proveedor A
+- **WHEN** pide el catálogo, una publicación o los errores de una fuente del proveedor B
+- **THEN** el backend responde 404 sin revelar su existencia.
 
 ### Requirement: HU-054 Integraciones
 El sistema SHALL cumplir: Ver salud, reconectar y desconectar sin exponer secretos.
