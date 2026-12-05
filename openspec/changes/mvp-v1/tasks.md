@@ -9,9 +9,9 @@
 - [x] 08. Implementar carga privada, extracción, edición y confirmación (HU-016–023)
   - [x] 08a. Backend y worker: carga, procesamiento, lectores deterministas, OCR local, ambigüedades, edición, confirmación, historial y errores
   - [x] 08b. Pantallas web de carga, revisión, edición, confirmación e historial
-- [ ] 09. Implementar comparación dual y RFQ editable (HU-043–050)
+- [x] 09. Implementar comparación dual y RFQ editable (HU-043–050)
   - [x] 09a. Backend: comparación con ambas estrategias, aprobaciones, selección, borradores RFQ, enlaces e historial
-  - [ ] 09b. Pantallas web de comparación, aprobaciones, selección, borradores RFQ e historial
+  - [x] 09b. Pantallas web de comparación, aprobaciones, selección, borradores RFQ e historial
 - [ ] 10. Implementar paneles, roles, suscripciones y agregación privada (HU-051–060)
 - [ ] 11. Completar pruebas E2E de aislamiento, SSRF, concurrencia, fallos y frescura
 - [ ] 12. Ejecutar piloto odontológico y validar resultados
