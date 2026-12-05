@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import type {
   AlternativeResult,
+  SearchOffer,
   UnclassifiedResult,
   VariantResult,
 } from '@/lib/api/types';
@@ -30,9 +32,11 @@ function AttributeBadges({
 export function VariantGroup({
   group,
   canReport,
+  renderActions,
 }: {
   group: VariantResult | AlternativeResult;
   canReport: boolean;
+  renderActions?: (offer: SearchOffer) => ReactNode;
 }) {
   return (
     <article
@@ -53,6 +57,7 @@ export function VariantGroup({
             key={offer.publicationId}
             offer={offer}
             canReport={canReport}
+            actions={renderActions?.(offer)}
           />
         ))}
       </ul>
@@ -64,9 +69,11 @@ export function VariantGroup({
 export function UnclassifiedGroup({
   group,
   canReport,
+  renderActions,
 }: {
   group: UnclassifiedResult;
   canReport: boolean;
+  renderActions?: (offer: SearchOffer) => ReactNode;
 }) {
   const title = group.title ?? 'Publicación sin título';
   return (
@@ -89,6 +96,7 @@ export function UnclassifiedGroup({
             key={offer.publicationId}
             offer={offer}
             canReport={canReport}
+            actions={renderActions?.(offer)}
           />
         ))}
       </ul>
@@ -100,9 +108,11 @@ export function UnclassifiedGroup({
 export function AlternativesSection({
   items,
   canReport,
+  renderActions,
 }: {
   items: AlternativeResult[];
   canReport: boolean;
+  renderActions?: (offer: SearchOffer) => ReactNode;
 }) {
   if (items.length === 0) return null;
   return (
@@ -122,7 +132,12 @@ export function AlternativesSection({
       </p>
       <div className="grid gap-3">
         {items.map((item) => (
-          <VariantGroup key={item.id} group={item} canReport={canReport} />
+          <VariantGroup
+            key={item.id}
+            group={item}
+            canReport={canReport}
+            renderActions={renderActions}
+          />
         ))}
       </div>
     </section>

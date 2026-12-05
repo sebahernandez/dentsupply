@@ -1,6 +1,15 @@
 import { apiRequest, type RequestOptions } from './client';
 import type {
   AccountType,
+  ComparisonHistoryEntry,
+  ComparisonRun,
+  ComparisonSelection,
+  ComparisonStrategy,
+  DraftChannels,
+  DraftLink,
+  OfferApproval,
+  RfqDraft,
+  VariantChoiceItem,
   ConnectStarted,
   DisconnectResult,
   PermissionBasis,
@@ -366,6 +375,162 @@ export const api = {
   refreshListResults: (listId: string, number: number) =>
     post<{ version: ListVersionView }>(
       `/lists/${listId}/versions/${number}/refresh-results`,
+    ),
+
+  // Dual comparison, approvals, selection and RFQ drafts (HU-043..HU-050).
+  // Nothing here sends anything to a supplier: links are opened by the user.
+  compareVersion: (listId: string, number: number) =>
+    post<{ run: ComparisonRun }>(
+      `/lists/${listId}/versions/${number}/comparisons`,
+    ),
+  comparisonHistory: (listId: string, opts?: Opts) =>
+    apiRequest<{ comparisons: ComparisonHistoryEntry[] }>(
+      `/lists/${listId}/comparisons`,
+      opts,
+    ),
+  comparisonRun: (listId: string, runId: string, opts?: Opts) =>
+    apiRequest<{ run: ComparisonRun }>(
+      `/lists/${listId}/comparisons/${runId}`,
+      opts,
+    ),
+  deleteComparisonRun: (listId: string, runId: string) =>
+    apiRequest<void>(`/lists/${listId}/comparisons/${runId}`, {
+      method: 'DELETE',
+    }),
+  variantChoices: (listId: string, number: number, opts?: Opts) =>
+    apiRequest<{ items: VariantChoiceItem[] }>(
+      `/lists/${listId}/versions/${number}/variant-choices`,
+      opts,
+    ),
+  chooseVariants: (
+    listId: string,
+    number: number,
+    itemId: string,
+    variantIds: string[],
+  ) =>
+    apiRequest<unknown>(
+      `/lists/${listId}/versions/${number}/items/${itemId}/variant-choices`,
+      { method: 'PUT', body: { variantIds } },
+    ),
+  clearVariantChoices: (listId: string, number: number, itemId: string) =>
+    apiRequest<void>(
+      `/lists/${listId}/versions/${number}/items/${itemId}/variant-choices`,
+      { method: 'DELETE' },
+    ),
+  offerApprovals: (listId: string, number: number, opts?: Opts) =>
+    apiRequest<{ approvals: OfferApproval[] }>(
+      `/lists/${listId}/versions/${number}/approvals`,
+      opts,
+    ),
+  approveOffer: (
+    listId: string,
+    number: number,
+    itemId: string,
+    publicationId: string,
+    confirmNotEquivalent: boolean,
+  ) =>
+    apiRequest<{ approval: OfferApproval }>(
+      `/lists/${listId}/versions/${number}/items/${itemId}/approvals/${publicationId}`,
+      {
+        method: 'PUT',
+        body: confirmNotEquivalent ? { confirmNotEquivalent: true } : {},
+      },
+    ),
+  revokeApproval: (
+    listId: string,
+    number: number,
+    itemId: string,
+    publicationId: string,
+  ) =>
+    apiRequest<void>(
+      `/lists/${listId}/versions/${number}/items/${itemId}/approvals/${publicationId}`,
+      { method: 'DELETE' },
+    ),
+  startSelection: (
+    listId: string,
+    runId: string,
+    strategy: ComparisonStrategy,
+    replaceExisting?: boolean,
+  ) =>
+    post<{ selection: ComparisonSelection }>(
+      `/lists/${listId}/comparisons/${runId}/selection`,
+      replaceExisting ? { strategy, replaceExisting: true } : { strategy },
+    ),
+  comparisonSelection: (listId: string, runId: string, opts?: Opts) =>
+    apiRequest<{ selection: ComparisonSelection }>(
+      `/lists/${listId}/comparisons/${runId}/selection`,
+      opts,
+    ),
+  setSelectionItem: (
+    listId: string,
+    runId: string,
+    itemId: string,
+    publicationId: string | null,
+    version: number,
+  ) =>
+    apiRequest<{ selection: ComparisonSelection }>(
+      `/lists/${listId}/comparisons/${runId}/selection/items/${itemId}`,
+      { method: 'PUT', body: { version, publicationId } },
+    ),
+  revertSelectionItem: (
+    listId: string,
+    runId: string,
+    itemId: string,
+    version: number,
+  ) =>
+    post<{ selection: ComparisonSelection }>(
+      `/lists/${listId}/comparisons/${runId}/selection/items/${itemId}/suggestion`,
+      { version },
+    ),
+  resetSelection: (listId: string, runId: string, version: number) =>
+    post<{ selection: ComparisonSelection }>(
+      `/lists/${listId}/comparisons/${runId}/selection/reset`,
+      { version },
+    ),
+  generateDrafts: (
+    listId: string,
+    runId: string,
+    confirmRegenerate?: boolean,
+  ) =>
+    post<{ drafts: RfqDraft[] }>(
+      `/lists/${listId}/comparisons/${runId}/drafts`,
+      confirmRegenerate ? { confirmRegenerate: true } : {},
+    ),
+  rfqDrafts: (listId: string, runId: string, opts?: Opts) =>
+    apiRequest<{ drafts: RfqDraft[] }>(
+      `/lists/${listId}/comparisons/${runId}/drafts`,
+      opts,
+    ),
+  updateRfqDraft: (
+    listId: string,
+    runId: string,
+    draftId: string,
+    input: { subject?: string; body?: string },
+  ) =>
+    apiRequest<{ draft: RfqDraft }>(
+      `/lists/${listId}/comparisons/${runId}/drafts/${draftId}`,
+      { method: 'PATCH', body: input },
+    ),
+  draftChannels: (
+    listId: string,
+    runId: string,
+    draftId: string,
+    opts?: Opts,
+  ) =>
+    apiRequest<DraftChannels>(
+      `/lists/${listId}/comparisons/${runId}/drafts/${draftId}/channels`,
+      opts,
+    ),
+  openDraftChannel: (
+    listId: string,
+    runId: string,
+    draftId: string,
+    channelId: string,
+    withoutText?: boolean,
+  ) =>
+    post<DraftLink>(
+      `/lists/${listId}/comparisons/${runId}/drafts/${draftId}/links`,
+      withoutText ? { channelId, withoutText: true } : { channelId },
     ),
 
   // Supplier panel (HU-040, HU-041)

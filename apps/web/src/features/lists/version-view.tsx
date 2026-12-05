@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { ComparisonControls } from '@/features/comparison/controls';
+import { ItemComparisonControls } from '@/features/comparison/item-comparison-controls';
+import { OfferApprovalActions } from '@/features/comparison/offer-approval-actions';
 import type {
   ListVersionEntry,
   ListVersionView,
@@ -192,13 +195,16 @@ export function VersionsNav({
 function VersionItem({
   item,
   canReport,
+  controls,
 }: {
   item: VersionItemView;
   canReport: boolean;
+  controls?: ComparisonControls;
 }) {
   const state = describeItemSearch(item);
   return (
     <li
+      id={`item-${item.id}`}
       className="grid gap-2.5 rounded-xl border p-3"
       data-testid="version-item"
       data-search-status={item.searchStatus}
@@ -234,7 +240,25 @@ function VersionItem({
           </div>
         ))}
       </dl>
-      <ItemSearchBlock state={state} canReport={canReport} />
+      {controls ? (
+        <ItemComparisonControls itemId={item.id} controls={controls} />
+      ) : null}
+      <ItemSearchBlock
+        state={state}
+        canReport={canReport}
+        renderOfferActions={
+          controls
+            ? (offer) => (
+                <OfferApprovalActions
+                  offer={offer}
+                  itemId={item.id}
+                  itemDescription={item.description}
+                  controls={controls}
+                />
+              )
+            : undefined
+        }
+      />
       <ItemOrigin item={item} />
     </li>
   );
@@ -244,9 +268,12 @@ function VersionItem({
 export function VersionItems({
   items,
   canReport,
+  controls,
 }: {
   items: VersionItemView[];
   canReport: boolean;
+  /** Approvals and variant choices, once the search has finished (HU-046). */
+  controls?: ComparisonControls;
 }) {
   return (
     <section className="grid gap-3" aria-labelledby="version-items-heading">
@@ -255,7 +282,12 @@ export function VersionItems({
       </h2>
       <ul className="grid gap-3" aria-label="Ítems de la versión">
         {items.map((item) => (
-          <VersionItem key={item.position} item={item} canReport={canReport} />
+          <VersionItem
+            key={item.position}
+            item={item}
+            canReport={canReport}
+            controls={controls}
+          />
         ))}
       </ul>
     </section>

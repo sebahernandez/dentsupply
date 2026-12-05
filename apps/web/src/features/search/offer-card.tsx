@@ -43,12 +43,15 @@ export function OfferCard({
   offer,
   canReport,
   now,
+  actions,
 }: {
   offer: SearchOffer;
   /** Signed-in professionals with a complete profile (HU-029). */
   canReport: boolean;
   /** Clock for "Verificado hace …"; injectable for tests. */
   now?: Date;
+  /** Extra actions of the screen that shows the offer (approval, HU-046). */
+  actions?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [clock] = useState(() => now ?? new Date());
@@ -151,6 +154,7 @@ export function OfferCard({
           <ReportMatchButton publicationId={offer.publicationId} />
         ) : null}
       </div>
+      {actions}
       {open ? (
         <div
           id={detailId}

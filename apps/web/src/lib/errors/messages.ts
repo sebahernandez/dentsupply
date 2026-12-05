@@ -144,6 +144,35 @@ export const ERROR_MESSAGES: Record<string, string> = {
   LIST_EMPTY: 'La lista no tiene ítems. Agrega al menos uno para confirmarla.',
   SEARCH_IN_PROGRESS:
     'Los resultados de esta versión se están buscando. Espera a que termine para actualizarlos.',
+  // Dual comparison and RFQ drafts (HU-043..HU-050).
+  DRAFT_NOT_COMPARABLE:
+    'Solo se comparan versiones confirmadas. Confirma la lista para compararla.',
+  SEARCH_RESULTS_OUTDATED:
+    'Los resultados guardados de esta versión son anteriores y no identifican a los proveedores. Actualiza los resultados de la versión y vuelve a comparar.',
+  OFFER_NOT_IN_RESULTS:
+    'Esa oferta ya no está entre los resultados guardados de este ítem. Actualiza la pantalla para ver el estado actual.',
+  OFFER_ALREADY_ELIGIBLE:
+    'Las ofertas con coincidencia exacta participan sin necesidad de aprobarlas.',
+  ALTERNATIVE_CONFIRMATION_REQUIRED:
+    'Esta oferta es una alternativa y no es equivalente al producto buscado. Confirma de forma explícita que quieres usarla en este ítem.',
+  SELECTION_EXISTS:
+    'Esta comparación ya tiene una selección. Puedes reiniciarla desde la estrategia elegida.',
+  NO_SELECTION:
+    'Primero elige una estrategia como punto de partida para crear la selección.',
+  SELECTION_CHANGED:
+    'La selección cambió desde que la abriste (por ejemplo, en otra pestaña). Mostramos la versión actual; tu último cambio no se guardó.',
+  OFFER_NOT_ASSIGNABLE:
+    'Esa oferta no participó en esta comparación. Para usar una alternativa que aprobaste después, compara de nuevo.',
+  QUANTITY_FIXED:
+    'Las cantidades vienen de la versión de la lista y no se editan aquí. Crea una versión nueva para cambiarlas.',
+  SELECTION_EMPTY:
+    'La selección no tiene ítems asignados: no hay proveedores a quienes solicitar cotización.',
+  REGENERATE_CONFIRMATION_REQUIRED:
+    'Volver a generar los borradores reemplazará su texto y se perderán las ediciones que hiciste. Confirma para continuar.',
+  VARIANT_CHOICE_NOT_NEEDED:
+    'Este ítem tiene una sola variante en sus resultados: no requiere elegir variante.',
+  VARIANT_NOT_IN_RESULTS:
+    'Una de las variantes ya no está entre los resultados guardados de este ítem. Actualiza la pantalla para ver el estado actual.',
   INVITATION_EMAIL_MISMATCH:
     'Esta invitación fue enviada a otro correo. Inicia sesión con una cuenta verificada con el correo invitado.',
 };

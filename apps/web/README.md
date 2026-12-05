@@ -96,3 +96,16 @@ Each offer card shows `Origen del dato`: «Datos de la tienda del proveedor» or
 ## Private lists (HU-016..HU-023)
 
 Professional-only screens under `/lists` (see the root `README.md`, "Private lists screens"). Components live in `src/features/lists`: containers fetch and poll (`list-detail-container`, `version-container`, `lists-container`), the rest is presentational. Item edits autosave on blur with the item's `version`; a change made from another tab is reported, never overwritten. Open question left as a TODO: the copy for an item whose search outcome is `NOT_SEARCHABLE` (the spec does not define it), see `item-search-results.tsx`.
+
+## Comparison and RFQ drafts (HU-043..HU-050)
+
+Professional-only screens under `/lists/[listId]/comparisons` (code in `src/features/comparison`). A comparison is a new immutable run of a confirmed version whose search finished; approvals and variant choices (HU-046) live on the version screen because they need the full offer evidence.
+
+| Route                                           | Purpose                                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `/lists/[listId]/comparisons`                   | History, newest first: open or delete (with confirmation).                                  |
+| `/lists/[listId]/comparisons/[runId]`           | Both strategies side by side, per-item offers, warnings. Shipping is never summed.          |
+| `/lists/[listId]/comparisons/[runId]/selection` | Editable selection (HU-047): change offer per item, revert/reset, autosave with conflict.   |
+| `/lists/[listId]/comparisons/[runId]/drafts`    | One RFQ draft per supplier (HU-048), editable with autosave; WhatsApp/email links (HU-049). |
+
+Nothing is sent by the platform: links open only on click and the opens log says only that a channel was opened. The e2e specs (`e2e/comparison-*.spec.ts`) write the stored search results by SQL (`e2e/support/comparison.ts`) because the worker is not running.

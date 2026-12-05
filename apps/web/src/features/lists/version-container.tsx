@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NotFoundView } from '@/components/layout/not-found-view';
 import { PageError, PageLoading } from '@/components/layout/page-states';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { usePolledResource } from '@/hooks/use-polled-resource';
 import { useResource } from '@/hooks/use-resource';
+import { ComparePanel } from '@/features/comparison/compare-panel';
+import type { ComparisonControls } from '@/features/comparison/controls';
 import { useSession } from '@/features/session/session-provider';
 import { isApiError } from '@/lib/api/client';
 import { api } from '@/lib/api/endpoints';
@@ -58,6 +60,29 @@ export function VersionContainer({
     [listId],
   );
   const { resource: context } = useResource(loadContext);
+  // Approvals and variant choices of the version (HU-046).
+  const loadControls = useCallback(
+    (signal: AbortSignal) =>
+      Promise.all([
+        api.offerApprovals(listId, number, { signal }),
+        api.variantChoices(listId, number, { signal }),
+      ]),
+    [listId, number],
+  );
+  const { resource: controlsData, reload: reloadControls } =
+    useResource(loadControls);
+  const searchKey =
+    resource.status === 'ready'
+      ? `${resource.data.version.searchStatus}:${resource.data.version.searchedAt}`
+      : null;
+  const lastSearchKey = useRef(searchKey);
+  useEffect(() => {
+    // A finished refresh can change which offers exist: ask again.
+    if (searchKey !== lastSearchKey.current) {
+      lastSearchKey.current = searchKey;
+      reloadControls();
+    }
+  }, [searchKey, reloadControls]);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<ActionError | null>(null);
   const [creating, setCreating] = useState(false);
@@ -115,6 +140,35 @@ export function VersionContainer({
   const { version } = resource.data;
   const [detail, versions] = context.data;
   const list = detail.list;
+  const controls: ComparisonControls | undefined =
+    controlsData.status === 'ready' && !isSearchRunning(version)
+      ? {
+          approvals: controlsData.data[0].approvals,
+          variantItems: controlsData.data[1].items,
+          approve: async (itemId, publicationId, confirm) => {
+            await api.approveOffer(
+              listId,
+              number,
+              itemId,
+              publicationId,
+              confirm,
+            );
+            reloadControls();
+          },
+          revoke: async (itemId, publicationId) => {
+            await api.revokeApproval(listId, number, itemId, publicationId);
+            reloadControls();
+          },
+          chooseVariants: async (itemId, variantIds) => {
+            await api.chooseVariants(listId, number, itemId, variantIds);
+            reloadControls();
+          },
+          clearVariants: async (itemId) => {
+            await api.clearVariantChoices(listId, number, itemId);
+            reloadControls();
+          },
+        }
+      : undefined;
   const canReport =
     session.status === 'authenticated' &&
     session.user.profileComplete &&
@@ -180,7 +234,16 @@ export function VersionContainer({
         error={refreshError}
         onRefresh={() => void refresh()}
       />
-      <VersionItems items={version.items} canReport={canReport} />
+      <ComparePanel
+        listId={listId}
+        number={version.number}
+        searchStatus={version.searchStatus}
+      />
+      <VersionItems
+        items={version.items}
+        canReport={canReport}
+        controls={controls}
+      />
     </div>
   );
 }

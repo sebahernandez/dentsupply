@@ -360,6 +360,10 @@ export type DataOrigin = 'SUPPLIER_STORE' | 'PUBLIC_SITE';
 
 export interface SearchOffer {
   publicationId: string;
+  /** Registered supplier (comparison groups by it, never by name). */
+  supplierId?: string;
+  code?: string | null;
+  brand?: string | null;
   title: string | null;
   supplierName: string;
   sourceName: string;
@@ -838,4 +842,301 @@ export interface ListVersionEntry {
   itemCount: number;
   confirmedAt: string;
   searchedAt: string | null;
+}
+
+// --- Dual comparison and RFQ drafts (HU-043..HU-050). ------------------------
+// Mirrors apps/api/src/comparison and packages/comparison (pure domain).
+// Money is an exact decimal string; the web never computes with it.
+
+export type ComparisonStrategy = 'MIN_COST' | 'MIN_SUPPLIERS';
+export type ApprovalLevel = 'POSSIBLE' | 'ALTERNATIVE' | 'UNCLASSIFIED';
+export type ComparisonOfferStatus =
+  'COMPUTED' | 'PRICE_ON_REQUEST' | 'UNIT_NOT_COMPARABLE' | 'OTHER_CURRENCY';
+export type NoWinnerReason =
+  | 'NOT_SEARCHED'
+  | 'CHOOSE_VARIANT'
+  | 'NO_RESULTS'
+  | 'ONLY_UNAPPROVED'
+  | 'PRICE_ON_REQUEST'
+  | 'UNIT_NOT_COMPARABLE'
+  | 'OTHER_CURRENCY_ONLY';
+export type PlanUnassignedReason = NoWinnerReason | 'LEFT_UNASSIGNED';
+
+export interface ComparisonLeftover {
+  amount: string;
+  unit: string;
+}
+
+/** An offer that took part in a run, copied as it was used (HU-050). */
+export interface ComparisonOffer {
+  publicationId: string;
+  supplierId: string;
+  supplierName: string;
+  sourceName: string;
+  title: string | null;
+  code: string | null;
+  brand: string | null;
+  variantId: string | null;
+  level: SearchLevel | null;
+  price: string | null;
+  currency: string | null;
+  taxStatus: TaxStatus;
+  pack: {
+    packType: string | null;
+    unitsPerPack: number | null;
+    unitType: string | null;
+  };
+  stock: {
+    state: StockView['state'];
+    availability: StockView['availability'];
+  };
+  shipping: string | null;
+  verifiedAt: string | null;
+  stale: boolean;
+  status: ComparisonOfferStatus;
+  packs: string | null;
+  cost: string | null;
+  leftover: ComparisonLeftover | null;
+  approved: boolean;
+  approvalId: string | null;
+}
+
+export interface ComparisonItem {
+  itemId: string;
+  position: number;
+  description: string;
+  quantity: string;
+  unit: string | null;
+  searchState: 'SEARCHED' | 'NOT_SEARCHED';
+  variantCount: number;
+  variants: { variantId: string; name: string; chosen: boolean }[];
+  variantChoice: {
+    required: boolean;
+    chosen: string[];
+    unavailable: { choiceId: string; variantId: string }[];
+  };
+  offers: ComparisonOffer[];
+  nonParticipating: {
+    count: number;
+    reason: 'NOT_APPROVED';
+    notChosenVariant: number;
+    byLevel: Record<ApprovalLevel, number>;
+    availableToApprove: {
+      publicationId: string;
+      level: ApprovalLevel;
+      title: string | null;
+      supplierName: string;
+    }[];
+  };
+  approvalsUnavailable: { approvalId: string; publicationId: string }[];
+}
+
+export interface PlanLine {
+  itemId: string;
+  position: number;
+  publicationId: string | null;
+  supplierId: string | null;
+  supplierName: string | null;
+  status: ComparisonOfferStatus | null;
+  packs: string | null;
+  cost: string | null;
+  leftover: ComparisonLeftover | null;
+  taxStatus: TaxStatus | null;
+  stale: boolean;
+  unassignedReason: PlanUnassignedReason | null;
+}
+
+export interface SupplierSubtotal {
+  supplierId: string;
+  supplierName: string;
+  itemCount: number;
+  pricedItems: number;
+  unpricedItems: number;
+  /** Sum of the known costs; shipping is never included. */
+  subtotal: string;
+  shipping: 'TO_CONFIRM_WITH_SUPPLIER';
+}
+
+export type PlanWarning =
+  | { code: 'INCOMPLETE_TOTAL'; missingItems: number; unpricedItems: number }
+  | { code: 'STALE_PRICES'; lines: number }
+  | { code: 'MIXED_TAX'; statuses: TaxStatus[] }
+  | { code: 'NOT_SEARCHED'; items: number };
+
+export interface ComparisonPlan {
+  lines: PlanLine[];
+  suppliers: SupplierSubtotal[];
+  coverage: { covered: number; total: number };
+  supplierCount: number;
+  knownTotal: string;
+  costedItems: number;
+  warnings: PlanWarning[];
+}
+
+export interface StrategyOutcome {
+  strategy: ComparisonStrategy;
+  /** More than 20 candidate suppliers: a heuristic ran (HU-045). */
+  approximate: boolean;
+  picks: Record<string, string | null>;
+  plan: ComparisonPlan;
+  versusMinCost: {
+    costDifference: string;
+    suppliersFewer: number;
+    differentCostedItems: boolean;
+  } | null;
+}
+
+export interface StrategySummary {
+  covered: number;
+  total: number;
+  knownTotal: string;
+  supplierCount: number;
+  approximate: boolean;
+}
+
+export interface RunSummary {
+  minCost: StrategySummary;
+  minSuppliers: StrategySummary;
+}
+
+export type RunWarning =
+  | {
+      code: 'ITEMS_WITHOUT_SEARCH';
+      items: number;
+      versionSearchStatus: VersionSearchStatus;
+    }
+  | { code: 'STALE_PRICES'; offers: number }
+  | { code: 'VARIANT_CHOICE_REQUIRED'; items: number }
+  | { code: 'VARIANT_CHOICE_UNAVAILABLE'; choices: number };
+
+export interface ComparisonRun {
+  id: string;
+  listId: string;
+  versionNumber: number;
+  comparedAt: string;
+  versionSearchStatus: VersionSearchStatus;
+  currency: 'CLP';
+  summary: RunSummary;
+  warnings: RunWarning[];
+  approvalsUsed: {
+    approvalId: string;
+    itemId: string;
+    publicationId: string;
+    level: ApprovalLevel;
+    approvedAt: string;
+  }[];
+  variantChoicesUsed: {
+    choiceId: string;
+    itemId: string;
+    variantId: string;
+    variantName: string;
+    chosenAt: string;
+  }[];
+  items: ComparisonItem[];
+  strategies: { minCost: StrategyOutcome; minSuppliers: StrategyOutcome };
+}
+
+export interface ComparisonHistoryEntry {
+  id: string;
+  comparedAt: string;
+  versionNumber: number;
+  summary: RunSummary;
+  hasSelection: boolean;
+  draftCount: number;
+}
+
+export interface SelectionLine extends PlanLine {
+  /** Changed by hand: it differs from the starting strategy (HU-047). */
+  adjusted: boolean;
+  suggestedPublicationId: string | null;
+}
+
+export interface ComparisonSelection {
+  id: string;
+  runId: string;
+  startStrategy: ComparisonStrategy;
+  /** Sent back on every change (two-tab protection). */
+  version: number;
+  updatedAt: string;
+  lines: SelectionLine[];
+  suppliers: SupplierSubtotal[];
+  coverage: { covered: number; total: number };
+  supplierCount: number;
+  knownTotal: string;
+  costedItems: number;
+  warnings: PlanWarning[];
+}
+
+export interface OfferApproval {
+  id: string;
+  itemId: string;
+  publicationId: string;
+  level: ApprovalLevel;
+  approvedAt: string;
+  /** False when the offer is no longer among the stored results. */
+  available: boolean;
+}
+
+export interface VariantChoiceItem {
+  itemId: string;
+  position: number;
+  description: string;
+  choiceRequired: boolean;
+  variants: { variantId: string; name: string; chosen: boolean }[];
+  choices: {
+    id: string;
+    itemId: string;
+    variantId: string;
+    chosenAt: string;
+    available: boolean;
+  }[];
+}
+
+export type DraftOpenChannel = ContactChannelKind;
+
+export interface RfqDraft {
+  id: string;
+  runId: string;
+  supplierId: string;
+  supplierName: string;
+  itemIds: string[];
+  subject: string;
+  body: string;
+  /** The selection changed after the text was generated (HU-048). */
+  selectionChanged: boolean;
+  createdAt: string;
+  updatedAt: string;
+  /** Private to the owner: when each channel was opened (HU-049). */
+  opens: {
+    channel: ContactChannelKind;
+    withoutText: boolean;
+    openedAt: string;
+  }[];
+}
+
+export interface DraftChannelLink {
+  channelId: string;
+  kind: ContactChannelKind;
+  value: string;
+  href: string | null;
+  hrefWithoutText: string;
+  length: number;
+  tooLong: boolean;
+  carriesText: boolean;
+}
+
+export interface DraftChannels {
+  draftId: string;
+  copyText: { subject: string; body: string };
+  whatsapp: DraftChannelLink[];
+  email: DraftChannelLink[];
+  others: DraftChannelLink[];
+  mustChoose: { WHATSAPP: boolean; EMAIL: boolean };
+}
+
+export interface DraftLink {
+  href: string;
+  kind: ContactChannelKind;
+  tooLong: boolean;
+  draft: RfqDraft;
 }

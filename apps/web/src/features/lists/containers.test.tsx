@@ -36,6 +36,9 @@ vi.mock('@/lib/api/endpoints', () => ({
     newListVersion: vi.fn(),
     listFileLink: vi.fn(),
     updateListItem: vi.fn(),
+    offerApprovals: vi.fn(),
+    variantChoices: vi.fn(),
+    compareVersion: vi.fn(),
   },
 }));
 const mocked = vi.mocked(api);
@@ -45,6 +48,9 @@ beforeEach(() => {
   router.push.mockReset();
   router.replace.mockReset();
   for (const fn of Object.values(mocked)) fn.mockReset();
+  // Approvals and variant choices of a version (HU-046): none by default.
+  mocked.offerApprovals.mockResolvedValue({ approvals: [] });
+  mocked.variantChoices.mockResolvedValue({ items: [] });
 });
 afterEach(() => vi.useRealTimers());
 

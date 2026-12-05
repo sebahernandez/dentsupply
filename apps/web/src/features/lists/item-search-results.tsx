@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   AlternativesSection,
@@ -8,7 +8,7 @@ import {
   VariantGroup,
 } from '@/features/search/result-groups';
 import { describeResultCount } from '@/features/search/labels';
-import type { ItemSearch } from '@/lib/api/types';
+import type { ItemSearch, SearchOffer } from '@/lib/api/types';
 import { formatDateTime } from '@/lib/format';
 import type { ItemSearchState } from './item-search-state';
 
@@ -28,10 +28,12 @@ export function SearchResultsToggle({
   search,
   label,
   canReport,
+  renderOfferActions,
 }: {
   search: ItemSearch;
   label: string;
   canReport: boolean;
+  renderOfferActions?: (offer: SearchOffer) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -64,17 +66,23 @@ export function SearchResultsToggle({
                 key={group.id}
                 group={group}
                 canReport={canReport}
+                renderActions={renderOfferActions}
               />
             ) : (
               <UnclassifiedGroup
                 key={group.id}
                 group={group}
                 canReport={canReport}
+                renderActions={renderOfferActions}
               />
             ),
           )}
           {alternatives.length > 0 ? (
-            <AlternativesSection items={alternatives} canReport={canReport} />
+            <AlternativesSection
+              items={alternatives}
+              canReport={canReport}
+              renderActions={renderOfferActions}
+            />
           ) : null}
         </div>
       ) : null}
@@ -86,9 +94,11 @@ export function SearchResultsToggle({
 export function ItemSearchBlock({
   state,
   canReport,
+  renderOfferActions,
 }: {
   state: ItemSearchState;
   canReport: boolean;
+  renderOfferActions?: (offer: SearchOffer) => ReactNode;
 }) {
   const stamp = (iso: string | null) =>
     iso ? formatDateTime(iso) : 'fecha desconocida';
@@ -118,6 +128,7 @@ export function ItemSearchBlock({
                 search={state.previous}
                 label="Resultados anteriores"
                 canReport={canReport}
+                renderOfferActions={renderOfferActions}
               />
             </>
           ) : null}
@@ -141,6 +152,7 @@ export function ItemSearchBlock({
                 search={state.previous}
                 label="Resultados anteriores"
                 canReport={canReport}
+                renderOfferActions={renderOfferActions}
               />
             </>
           ) : null}
@@ -157,6 +169,7 @@ export function ItemSearchBlock({
             search={state.search}
             label="Ver resultados"
             canReport={canReport}
+            renderOfferActions={renderOfferActions}
           />
         </div>
       );
