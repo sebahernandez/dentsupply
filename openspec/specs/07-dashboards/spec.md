@@ -57,20 +57,43 @@ El sistema SHALL cumplir: OWNER administra suscripción, MANAGER integraciones, 
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «roles»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: OWNER gestiona miembros e integraciones y ve la suscripción
+- **GIVEN** un OWNER de un proveedor aprobado
+- **WHEN** invita o quita miembros, cambia roles, conecta, desconecta o sincroniza integraciones y consulta la suscripción
+- **THEN** el backend permite cada operación
+- **AND** la suscripción muestra estado, períodos y vencimiento, sin acciones de renovación ni pago.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: MANAGER gestiona integraciones
+- **GIVEN** un MANAGER de un proveedor aprobado con suscripción vigente
+- **WHEN** conecta, desconecta o sincroniza una integración
+- **THEN** el backend permite la operación
+- **AND** si intenta gestionar miembros recibe 403.
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: VIEWER solo lectura
+- **GIVEN** un VIEWER de un proveedor aprobado con suscripción vigente
+- **WHEN** lee el panel, las fuentes, el catálogo propio o la analítica agregada
+- **THEN** el backend responde con los datos
+- **AND** si intenta gestionar miembros o integraciones recibe 403.
+
+#### Scenario: Suscripción gestionada por la plataforma
+- **GIVEN** un miembro de un proveedor con cualquier rol
+- **WHEN** intenta crear, modificar o renovar un período de suscripción
+- **THEN** el backend lo rechaza, porque en el piloto los períodos los registra solo un PLATFORM_ADMIN.
+
+#### Scenario: Recurso de otro proveedor
+- **GIVEN** un miembro del proveedor A con cualquier rol
+- **WHEN** opera sobre un recurso del proveedor B
+- **THEN** el backend responde 404 sin revelar su existencia.
+
+#### Scenario: Cambio de rol inmediato
+- **GIVEN** un MANAGER al que un OWNER cambia a VIEWER
+- **WHEN** hace su siguiente solicitud de gestión de integraciones
+- **THEN** el backend responde 403 sin esperar a que la sesión expire.
+
+#### Scenario: Control solo en backend
+- **GIVEN** un VIEWER que llama directamente a la API de gestión, sin pasar por la interfaz
+- **WHEN** envía la solicitud
+- **THEN** el backend responde 403 y no ejecuta ningún cambio.
 
 ### Requirement: HU-053 Catálogo propio
 El sistema SHALL cumplir: Ver productos, errores, estado y última sincronización.
