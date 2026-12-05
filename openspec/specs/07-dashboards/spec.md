@@ -10,20 +10,47 @@ El sistema SHALL cumplir: Acceso solo asociado aprobado con suscripción válida
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «panel proveedor»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Resumen del panel con suscripción vigente
+- **GIVEN** un miembro (OWNER, MANAGER o VIEWER) de un proveedor aprobado con suscripción vigente
+- **WHEN** abre el panel
+- **THEN** ve el proveedor, su rol, la suscripción y las fuentes
+- **AND** ve la cantidad de publicaciones vigentes, no vigentes y en revisión, y las fuentes cuya última sincronización falló
+- **AND** ve accesos al catálogo propio y a la analítica agregada.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Miembros visibles solo para OWNER
+- **GIVEN** un proveedor aprobado con suscripción vigente
+- **WHEN** un MANAGER o VIEWER abre el panel
+- **THEN** no ve la lista de miembros, que solo se muestra al OWNER.
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Suscripción no vigente
+- **GIVEN** un miembro de un proveedor aprobado sin suscripción vigente
+- **WHEN** abre el panel
+- **THEN** solo ve el estado de la suscripción, sin resumen, fuentes ni accesos.
+
+#### Scenario: Sin panel para cuentas externas
+- **GIVEN** una cuenta profesional o un miembro de un proveedor no aprobado
+- **WHEN** intenta abrir el panel
+- **THEN** el backend responde 403 «sin panel» sin revelar datos de ningún proveedor.
+
+#### Scenario: Panel de otro proveedor
+- **GIVEN** un miembro del proveedor A
+- **WHEN** pide el panel o el resumen del proveedor B
+- **THEN** el backend responde 404 sin revelar su existencia.
+
+#### Scenario: Nunca expone actividad privada
+- **GIVEN** profesionales que buscaron, cargaron listas, compararon o generaron borradores de RFQ con publicaciones del proveedor
+- **WHEN** cualquier miembro abre el panel
+- **THEN** el panel no muestra búsquedas, listas, comparaciones, borradores de RFQ ni identidades de profesionales.
+
+#### Scenario: Sin mejora de posición pagada
+- **GIVEN** un proveedor con suscripción vigente
+- **WHEN** abre el panel
+- **THEN** no existe ninguna acción para pagar por mejor posición o clasificación en los resultados.
+
+#### Scenario: Datos sin sincronizar
+- **GIVEN** un proveedor cuyas fuentes nunca sincronizaron
+- **WHEN** abre el panel
+- **THEN** los conteos se muestran en cero y las fuentes con su estado real, sin inventar publicaciones.
 
 ### Requirement: HU-052 Roles
 El sistema SHALL cumplir: OWNER administra suscripción, MANAGER integraciones, VIEWER lectura; control backend.
