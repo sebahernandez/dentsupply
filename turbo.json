@@ -12,7 +12,27 @@
     "dev": {
       "dependsOn": ["^build", "db:generate"],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": [
+        "NODE_ENV",
+        "PORT",
+        "LOG_LEVEL",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "WEB_ORIGIN",
+        "API_URL",
+        "API_PUBLIC_URL",
+        "BETTER_AUTH_*",
+        "GOOGLE_*",
+        "SMTP_*",
+        "MAIL_FROM",
+        "S3_*",
+        "CREDENTIALS_ENCRYPTION_*",
+        "VISITOR_COOKIE_SECRET",
+        "IP_HASH_SECRET",
+        "TRUSTED_PROXY_IPS",
+        "CATALOG_IMPORT_DIR"
+      ]
     },
     "lint": {
       "dependsOn": ["^build", "db:generate"]
