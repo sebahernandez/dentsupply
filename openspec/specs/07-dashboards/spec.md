@@ -335,20 +335,50 @@ El sistema SHALL cumplir: Administrador suspende fuentes, controla permisos y si
 
 **Pruebas mínimas:** flujo válido, rechazo por permisos, datos incompletos, idempotencia o concurrencia cuando aplique, auditoría y regresión.
 
-#### Scenario: Flujo válido
-- **GIVEN** un actor autorizado y datos válidos
-- **WHEN** realiza «fuentes»
-- **THEN** el sistema cumple el requisito y persiste un resultado trazable.
+#### Scenario: Suspender una fuente
+- **GIVEN** una fuente ACTIVE
+- **WHEN** un PLATFORM_ADMIN la pausa con motivo
+- **THEN** queda PAUSED y deja de sincronizarse
+- **AND** sus publicaciones siguen visibles con las reglas de frescura, pasando a desactualizadas a las 72 horas de su última verificación.
 
-#### Scenario: Acceso denegado
-- **GIVEN** un actor sin permisos o recurso ajeno
-- **WHEN** intenta la operación
-- **THEN** el backend deniega el acceso sin revelar datos.
+#### Scenario: Pausar sin motivo o desde otro estado
+- **GIVEN** una fuente que no está ACTIVE, o una pausa sin motivo
+- **WHEN** un PLATFORM_ADMIN intenta pausarla
+- **THEN** el backend rechaza la operación sin cambios.
 
-#### Scenario: Datos incompletos o dependencia fallida
-- **GIVEN** datos incompletos o dependencia fallida
-- **WHEN** se procesa la operación
-- **THEN** informa el estado real sin inventar información.
+#### Scenario: Reanudar una fuente
+- **GIVEN** una fuente PAUSED
+- **WHEN** un PLATFORM_ADMIN la reanuda con motivo
+- **THEN** una integración privada vuelve a ACTIVE y se encola una reconciliación completa
+- **AND** una fuente pública vuelve a ACTIVE solo con evidencia de permiso de menos de 90 días; si no, queda PENDING_VERIFICATION.
+
+#### Scenario: Revocar una fuente
+- **GIVEN** una fuente cuyo permiso fue retirado
+- **WHEN** un PLATFORM_ADMIN la revoca con motivo
+- **THEN** queda REVOKED y sus publicaciones pasan a NOT_CURRENT de inmediato
+- **AND** si es una integración privada se eliminan sus credenciales y queda «Requiere reconexión»; si es pública, requiere una nueva verificación para habilitarse.
+
+#### Scenario: Historial de sincronizaciones
+- **GIVEN** una fuente con ejecuciones
+- **WHEN** un PLATFORM_ADMIN consulta su historial
+- **THEN** ve por ejecución estado, duración, intentos, conteos y códigos de error, sin secretos ni contenido.
+
+#### Scenario: Sincronizar ahora desde la plataforma
+- **GIVEN** una fuente ACTIVE
+- **WHEN** un PLATFORM_ADMIN pide sincronizar ahora
+- **THEN** se encola una ejecución si se respeta el límite (una cada 24 horas en fuentes públicas, una por hora en privadas); si no, se rechaza indicando cuándo podrá pedirse
+- **AND** si ya hay una ejecución en curso, se devuelve esa sin crear otra.
+
+#### Scenario: Auditoría y aviso al proveedor
+- **GIVEN** un PLATFORM_ADMIN que pausa, reanuda, revoca o sincroniza a mano una fuente
+- **WHEN** la operación se completa
+- **THEN** se audita quién, cuándo, la operación y el motivo
+- **AND** si pausa o revoca la integración privada de un proveedor asociado, se envía un correo a sus OWNER con el motivo.
+
+#### Scenario: Acceso solo para PLATFORM_ADMIN
+- **GIVEN** una cuenta sin rol PLATFORM_ADMIN
+- **WHEN** intenta pausar, reanudar, revocar, sincronizar o ver el historial de una fuente desde la plataforma
+- **THEN** el backend responde 404 sin revelar datos.
 
 ### Requirement: HU-059 Auditoría
 El sistema SHALL cumplir: Registrar roles, aprobaciones, suscripciones y errores sin secretos.
