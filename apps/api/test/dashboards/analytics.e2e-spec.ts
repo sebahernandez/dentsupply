@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Redis } from 'ioredis';
 import {
+  AppearanceRecorder,
   WeekCloser,
   weekStartOf,
   type AnalyticsRedis,
@@ -11,6 +12,7 @@ import { CatalogSeeder } from '../support/catalog.js';
 import { signedInUser, type Actor } from '../support/clinics.js';
 import { DAY_MS } from '../support/clock.js';
 import { anonSearch, freshIp, visitorCookieOf } from '../search/support.js';
+import { listFromText, runSearches } from '../support/lists.js';
 import { dashboardWorld, type DashboardWorld } from './support.js';
 
 let t: TestApp;
@@ -28,8 +30,36 @@ async function appRedisReady() {
   }
 }
 
+/**
+ * Counting is fire and forget, so the tests observe it through the recorder
+ * itself: every `record` and `flagIncomplete` call is tracked and `idle()`
+ * resolves once all of them (and any they trigger) have settled. No sleeps.
+ */
+const tracked: Promise<unknown>[] = [];
+async function idle(): Promise<void> {
+  let done = 0;
+  while (done < tracked.length) {
+    const batch = tracked.slice(done);
+    done += batch.length;
+    await Promise.allSettled(batch);
+  }
+}
+
 beforeAll(async () => {
   t = await createTestApp();
+  const recorder = t.app.get(AppearanceRecorder);
+  for (const method of ['record', 'flagIncomplete'] as const) {
+    const original = recorder[method].bind(recorder) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    (recorder as unknown as Record<string, unknown>)[method] = (
+      ...args: unknown[]
+    ) => {
+      const running = original(...args);
+      tracked.push(running);
+      return running;
+    };
+  }
   appRedis = t.app.get<Redis>(ANALYTICS_REDIS);
   redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
   await appRedisReady();
@@ -70,17 +100,14 @@ async function professional(n: number): Promise<Actor[]> {
 const searchAs = (actor: Actor, query = 'resina') =>
   actor.req('post', '/search', { query }).expect(200);
 
-/** Counting is fire and forget: wait until the counters show up. */
+/** Counting is fire and forget: wait until every count has settled. */
 async function settled(expected: number) {
-  for (let i = 0; i < 50; i += 1) {
-    const hashes = await redis.keys('analytics:cnt:*:p');
-    const total = (
-      await Promise.all(hashes.map((k) => redis.hgetall(k)))
-    ).flatMap((h) => Object.values(h).map(Number));
-    if (total.reduce((a, b) => a + b, 0) >= expected) return;
-    await new Promise((r) => setTimeout(r, 40));
-  }
-  throw new Error('appearances were not counted');
+  await idle();
+  const hashes = await redis.keys('analytics:cnt:*:p');
+  const total = (
+    await Promise.all(hashes.map((k) => redis.hgetall(k)))
+  ).flatMap((h) => Object.values(h).map(Number));
+  expect(total.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(expected);
 }
 
 const closer = () =>
@@ -156,7 +183,7 @@ describe('HU-055 Analítica agregada', () => {
     await settled(10);
     // A SUPPLIER account (not counted) searching adds nothing.
     await w.owner.req('post', '/search', { query: 'resina' }).expect(200);
-    await new Promise((r) => setTimeout(r, 300));
+    await idle();
     t.clock.advance(3 * DAY_MS);
     await closer().closeFinishedWeeks();
     const view = await analytics();
@@ -199,6 +226,54 @@ describe('HU-055 Analítica agregada', () => {
     );
   });
 
+  it('la respuesta nunca trae ids de usuario, correos, consultas, IP ni contenido de listas', async () => {
+    const people = await professional(5);
+    for (const p of people) await searchAs(p, 'resina');
+    const ip = freshIp();
+    const anon = await anonSearch(t, { query: 'resina' }, { ip }).expect(200);
+    const visitorCookie = visitorCookieOf(anon)!;
+    // A private list with a distinctive line, searched by one of the people.
+    const listId = await listFromText(
+      people[0]!,
+      t,
+      'GUANTES-PRIVADOS-777 - 3',
+      'Lista secreta del consultorio',
+    );
+    await people[0]!.req('post', `/lists/${listId}/confirm`).expect(201);
+    await runSearches(t);
+    await settled(10);
+    t.clock.advance(3 * DAY_MS);
+    await closer().closeFinishedWeeks();
+
+    const raw = (
+      await w.viewer
+        .req('get', `/suppliers/${w.supplierId}/analytics`)
+        .expect(200)
+    ).text;
+    for (const p of people) {
+      expect(raw).not.toContain(p.userId);
+      expect(raw).not.toContain(p.email);
+      expect(raw).not.toContain(p.name);
+    }
+    expect(raw).not.toContain(w.owner.userId);
+    expect(raw).not.toContain(w.owner.email);
+    expect(raw).not.toContain(ip);
+    expect(raw).not.toContain(
+      decodeURIComponent(visitorCookie.split('=')[1] ?? ''),
+    );
+    expect(raw).not.toMatch(/GUANTES-PRIVADOS|Lista secreta|consultorio/i);
+    expect(raw).not.toMatch(/"(query|queryText|userId|email|ip|visitorId)"/);
+    // Only the aggregated shape is exposed.
+    const body = JSON.parse(raw) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(
+      ['openWeek', 'publications', 'total', 'weeks'].sort(),
+    );
+    // And the private list search added no appearance.
+    expect((body.total as { appearances?: number }[]).at(-1)?.appearances).toBe(
+      12,
+    );
+  });
+
   it('si Redis falla la búsqueda sigue respondiendo y la semana queda "incompleta"', async () => {
     const people = await professional(5);
     appRedis.disconnect();
@@ -207,7 +282,7 @@ describe('HU-055 Analítica agregada', () => {
         const res = await searchAs(p);
         expect(res.body.results.length).toBeGreaterThan(0);
       }
-      await new Promise((r) => setTimeout(r, 400));
+      await idle();
     } finally {
       await appRedisReady();
     }

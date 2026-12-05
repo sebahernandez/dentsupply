@@ -467,6 +467,12 @@ describe('HU-040 Suscripción', () => {
           })
         ).status,
       ).toBe('ACTIVE');
+      // The new period does NOT make anything current by itself: only the
+      // reconciliation that sees a publication again does.
+      expect(await statusesOf(priv.sourceId)).toEqual([
+        'NOT_CURRENT',
+        'NOT_CURRENT',
+      ]);
       // One full reconciliation is queued (outbox drained by the worker).
       const queued = await t.prisma.syncRequest.findMany();
       expect(queued).toEqual([
@@ -484,6 +490,13 @@ describe('HU-040 Suscripción', () => {
       expect(await t.prisma.syncRequest.count()).toBe(1);
 
       // The reconciliation brings back what the store still has and drops the rest.
+      await ingestion.runSync(priv.sourceId, new InMemoryFeed([items[0]!]));
+      expect(await statusesOf(priv.sourceId)).toEqual([
+        'ACTIVE',
+        'MISSING_AT_SOURCE',
+      ]);
+      // A publication the reconciliation did not see never becomes current,
+      // even after another reconciliation that still does not see it.
       await ingestion.runSync(priv.sourceId, new InMemoryFeed([items[0]!]));
       expect(await statusesOf(priv.sourceId)).toEqual([
         'ACTIVE',

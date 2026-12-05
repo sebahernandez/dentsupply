@@ -476,6 +476,39 @@ describe('HU-033 Indexación pública: protección SSRF', () => {
     ).toEqual([]);
   });
 
+  it('Protección SSRF: un sitemap que redirige a la red interna nunca se sigue y la ejecución queda PARTIAL', async () => {
+    mock.route(
+      '/robots.txt',
+      robotsTxt('User-agent: *', `Sitemap: ${site('/sitemap.xml')}`),
+    );
+    mock.route('/sitemap.xml', {
+      status: 302,
+      headers: { location: 'http://169.254.169.254/latest/meta-data/' },
+    });
+    const { sourceId } = await createPublicSource(t);
+    const outcome = await rig.run(sourceId);
+    expect(outcome.status).not.toBe('COMPLETED');
+    expect(summaryOf(outcome).counts.created).toBe(0);
+    // Only the site itself was contacted: the internal hop never happened.
+    expect(egress.hostsCalled()).toEqual([PUBLIC_HOST]);
+    expect(mock.paths()).not.toContain('/latest/meta-data/');
+  });
+
+  it('Protección SSRF: un robots.txt que redirige a la red interna no permite rastrear nada', async () => {
+    mock.route('/robots.txt', {
+      status: 301,
+      headers: { location: 'https://10.0.0.5/robots.txt' },
+    });
+    mock.route('/sitemap.xml', xml(urlsetXml([site('/p/1')])));
+    mock.route('/p/1', page(1));
+    const { sourceId } = await createPublicSource(t);
+    const outcome = await rig.run(sourceId);
+    expect(outcome.status).not.toBe('COMPLETED');
+    expect(await publications(sourceId)).toHaveLength(0);
+    expect(egress.hostsCalled()).toEqual([PUBLIC_HOST]);
+    expect(mock.paths()).not.toContain('/p/1');
+  });
+
   it('una redirección dentro del mismo sitio se sigue y la publicación guarda la URL final', async () => {
     basicSite(mock, 1);
     mock.route('/p/1', { status: 301, headers: { location: '/nuevo/1' } });
@@ -504,6 +537,9 @@ describe('HU-033 Indexación pública: protección SSRF', () => {
       'https://10.0.0.5/x',
       'https://169.254.169.254/',
       'http://localhost/x',
+      'https://localhost/x',
+      'https://127.0.0.1/x',
+      'https://[::1]/x',
       'https://otro.test/p',
       `https://www.${PUBLIC_HOST}/p`,
       `http://${PUBLIC_HOST}/p`,

@@ -576,6 +576,14 @@ describe('HU-032 WooCommerce: conexión', () => {
   });
 
   describe('Protección SSRF', () => {
+    /** Neither the response nor the audit trail reveal an internal address. */
+    const INTERNAL = /10\.0\.0\.5|127\.0\.0\.1|169\.254|192\.168|\[::1\]/;
+    const expectNoInternalDetail = async (body: unknown) => {
+      expect(JSON.stringify(body)).not.toMatch(INTERNAL);
+      const events = await t.prisma.auditEvent.findMany();
+      expect(JSON.stringify(events)).not.toMatch(INTERNAL);
+    };
+
     const expectRejected = async (storeUrl: string) => {
       const w = await world();
       const res = await connectRequest(w.owner, w.supplierId, storeUrl).expect(
@@ -586,6 +594,7 @@ describe('HU-032 WooCommerce: conexión', () => {
       expect(await t.prisma.wooCommerceConnection.count()).toBe(0);
       await expectNothingStored();
       expect(res.body.authorizationUrl).toBeUndefined();
+      await expectNoInternalDetail(res.body);
       return w;
     };
 
@@ -629,6 +638,7 @@ describe('HU-032 WooCommerce: conexión', () => {
       ).expect(400);
       expect(res.body.code).toBe('INVALID_STORE_URL');
       expect(await t.prisma.wooCommerceConnection.count()).toBe(0);
+      await expectNoInternalDetail(res.body);
       // Solo se pidió el primer salto; el destino privado nunca se contactó.
       expect(mock.requests.map((r) => r.host)).toEqual(['redirige.woo.test']);
     });

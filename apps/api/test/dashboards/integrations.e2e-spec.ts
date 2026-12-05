@@ -192,19 +192,34 @@ describe('HU-054 Sincronizar ahora', () => {
     expect((await sync().expect(202)).body.outcome).toBe('QUEUED');
   });
 
-  it('peticiones concurrentes crean una sola solicitud', async () => {
-    const results = await Promise.all(
-      Array.from({ length: 6 }, (_, i) => sync(i % 2 ? w.manager : w.owner)),
-    );
-    expect(results.every((r) => r.status === 202)).toBe(true);
-    expect(results.filter((r) => r.body.outcome === 'QUEUED')).toHaveLength(1);
-    expect(await t.prisma.syncRequest.count()).toBe(1);
-    expect(
-      await t.prisma.auditEvent.count({
-        where: { action: 'supplier.integration.sync' },
-      }),
-    ).toBe(1);
-  });
+  it.each(['WOOCOMMERCE', 'SHOPIFY'] as const)(
+    'peticiones concurrentes crean una sola solicitud (%s)',
+    async (kind) => {
+      await t.prisma.source.update({
+        where: { id: w.sourceId },
+        data: { kind },
+      });
+      const results = await Promise.all(
+        Array.from({ length: 6 }, (_, i) => sync(i % 2 ? w.manager : w.owner)),
+      );
+      expect(results.every((r) => r.status === 202)).toBe(true);
+      expect(results.filter((r) => r.body.outcome === 'QUEUED')).toHaveLength(
+        1,
+      );
+      // The rest get the idempotent answer for the SAME queued request.
+      const queued = await t.prisma.syncRequest.findFirstOrThrow();
+      for (const r of results.filter((r) => r.body.outcome !== 'QUEUED')) {
+        expect(r.body.outcome).toBe('ALREADY_QUEUED');
+      }
+      expect(await t.prisma.syncRequest.count()).toBe(1);
+      expect(queued.sourceId).toBe(w.sourceId);
+      expect(
+        await t.prisma.auditEvent.count({
+          where: { action: 'supplier.integration.sync' },
+        }),
+      ).toBe(1);
+    },
+  );
 
   it('el VIEWER recibe 403; sin suscripción vigente se rechaza; una fuente no activa da 409', async () => {
     await sync(w.viewer).expect(403);

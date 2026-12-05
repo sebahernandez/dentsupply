@@ -18,6 +18,18 @@ import {
 
 describe('HU-043 Comparar lista y HU-050 Historial', () => {
   let t: TestApp;
+
+  /** Resolves once some backend waits for an advisory lock (bounded poll). */
+  async function waitForBlockedAdvisoryLock(): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const rows = await t.prisma.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*) AS n FROM pg_locks
+        WHERE locktype = 'advisory' AND NOT granted`;
+      if (Number(rows[0]?.n ?? 0) > 0) return;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    throw new Error('the second request never blocked on the run lock');
+  }
   let owner: Actor;
   let admin: Actor;
   const A = supplier('Alfa');
@@ -213,7 +225,9 @@ describe('HU-043 Comparar lista y HU-050 Historial', () => {
         await started;
         // La primera ya tomó el candado y está calculando.
         const second = compare(owner, v).then((r) => r);
-        await new Promise((resolve) => setTimeout(resolve, 150));
+        // Deterministic: wait until the database reports a backend blocked on
+        // the run lock (an ungranted advisory lock), instead of sleeping.
+        await waitForBlockedAdvisoryLock();
         service.hooks = null;
         release();
         const [a, b] = await Promise.all([first, second]);

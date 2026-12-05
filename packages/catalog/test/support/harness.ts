@@ -101,6 +101,8 @@ export interface FeedOptions {
   failAfterBatches?: number;
   /** Wait before yielding each batch. */
   delayMs?: number;
+  /** The feed does not deliver its first batch until this promise settles. */
+  gate?: Promise<void>;
 }
 
 /** In-memory PublicationFeed used to drive runs deterministically. */
@@ -117,6 +119,7 @@ export class InMemoryFeed implements PublicationFeed {
       complete: options.complete ?? true,
       async *batches() {
         let delivered = 0;
+        if (options.gate) await options.gate;
         for (let i = 0; i < items.length; i += size) {
           if (options.delayMs)
             await new Promise((r) => setTimeout(r, options.delayMs));

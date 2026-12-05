@@ -297,6 +297,25 @@ describe('HU-031 Shopify: webhooks', () => {
       expect(await deliveries()).toBe(1);
     });
 
+    it('el mismo webhook entregado 5 veces en paralelo produce un solo efecto', async () => {
+      await connected();
+      const hook = mock.webhook(
+        SHOP,
+        'products/update',
+        { id: 1 },
+        { webhookId: 'wh-paralelo' },
+      );
+      const responses = await Promise.all(
+        Array.from({ length: 5 }, () => post(hook)),
+      );
+      // Shopify always gets a 200: the duplicates are acknowledged and dropped.
+      expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+      expect(await deliveries()).toBe(1);
+      expect(await refreshRequests()).toHaveLength(1);
+      expect(await rig.drainRefreshes()).toHaveLength(1);
+      expect(mock.operations('ShopifyProduct')).toHaveLength(1);
+    });
+
     it('uno más antiguo que el último procesado para ese producto se descarta', async () => {
       await connected();
       const newer = new Date('2026-11-24T15:00:00Z');

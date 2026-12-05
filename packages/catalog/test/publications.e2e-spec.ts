@@ -608,13 +608,47 @@ describe('HU-024 Concurrencia por fuente', () => {
 
   it('fuentes distintas no se bloquean entre sí', async () => {
     const other = await createSource(h.prisma, { supplierId });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const slow = h.ingestion.runSync(
       sourceId,
-      new InMemoryFeed([fileItem({ id: 'a' })], { delayMs: 600 }),
+      new InMemoryFeed([fileItem({ id: 'a' })], { gate }),
     );
-    const started = Date.now();
-    await h.sync(other.sourceId, [fileItem({ id: 'z' })]);
-    expect(Date.now() - started).toBeLessThan(500);
+    try {
+      // Deterministic: the slow run is in progress (and held) before the
+      // other source syncs; no wall-clock threshold is involved.
+      for (let i = 0; i < 400; i += 1) {
+        if (
+          (await h.prisma.syncRun.count({
+            where: { sourceId, status: 'RUNNING' },
+          })) > 0
+        ) {
+          break;
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      expect(
+        await h.prisma.syncRun.count({
+          where: { sourceId, status: 'RUNNING' },
+        }),
+      ).toBe(1);
+      // If the sources blocked each other this would wait for the held run.
+      await h.sync(other.sourceId, [fileItem({ id: 'z' })]);
+      expect(
+        await h.prisma.syncRun.count({
+          where: { sourceId: other.sourceId, status: 'COMPLETED' },
+        }),
+      ).toBe(1);
+      expect(
+        await h.prisma.syncRun.count({
+          where: { sourceId, status: 'RUNNING' },
+        }),
+      ).toBe(1);
+    } finally {
+      release();
+    }
     await slow;
   });
 });

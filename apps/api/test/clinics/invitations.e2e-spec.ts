@@ -142,6 +142,56 @@ describe('HU-013 Invitaciones', () => {
     ).toBe(1);
   });
 
+  it('Enviar invitación: si el correo falla la invitación no se pierde, queda auditado y se puede reenviar', async () => {
+    const admin = await signedInUser(t);
+    const clinicId = await createClinic(admin);
+    const invitee = await signedInUser(t, { name: 'Invitado' });
+    t.mailer.clear();
+    t.mailer.failing = true;
+    let created;
+    try {
+      created = await admin.req('post', `/clinics/${clinicId}/invitations`, {
+        email: invitee.email,
+        role: 'MEMBER',
+      });
+      expect(created.status).toBe(202);
+      // Resending while the relay is still down is also accepted, not lost.
+      const stuck = await admin.req(
+        'post',
+        `/clinics/${clinicId}/invitations/${
+          (await t.prisma.clinicInvitation.findFirstOrThrow()).id
+        }/resend`,
+      );
+      expect(stuck.status).toBe(202);
+    } finally {
+      t.mailer.failing = false;
+    }
+    // No state lost: one pending invitation, nothing delivered, both failures audited.
+    expect(t.mailer.to(invitee.email)).toHaveLength(0);
+    const invitations = await t.prisma.clinicInvitation.findMany();
+    expect(invitations).toHaveLength(1);
+    expect(invitations[0]).toMatchObject({ status: 'PENDING' });
+    const failures = await t.prisma.auditEvent.findMany({
+      where: { action: 'mail.delivery', result: 'failure' },
+    });
+    expect(failures).toHaveLength(2);
+    expect(JSON.stringify(failures)).not.toContain('simulated mail relay');
+    // Once the relay is back the person resends and the invitee can join.
+    await admin
+      .req(
+        'post',
+        `/clinics/${clinicId}/invitations/${invitations[0]!.id}/resend`,
+      )
+      .expect(202);
+    const token = extractToken(t.mailer.last(invitee.email));
+    await invitee.req('post', '/invitations/accept', { token }).expect(200);
+    expect(
+      await t.prisma.clinicMembership.count({
+        where: { userId: invitee.userId },
+      }),
+    ).toBe(1);
+  });
+
   it('Aceptar con la cuenta correcta', async () => {
     const admin = await signedInUser(t);
     const clinicId = await createClinic(admin);
