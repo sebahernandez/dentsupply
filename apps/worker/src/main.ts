@@ -1,3 +1,4 @@
+import './load-env.js';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import {
