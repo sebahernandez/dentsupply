@@ -308,3 +308,16 @@ export async function addSupplierMembership(
     ),
   );
 }
+
+/** Forces the status of a source (e.g. REVOKED, as a 401 from the store would). */
+export async function setSourceStatus(
+  sourceId: string,
+  status: 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REVOKED',
+): Promise<void> {
+  await withClient((client) =>
+    client.query(
+      `UPDATE sources SET status = $2::"SourceStatus" WHERE id = $1`,
+      [sourceId, status],
+    ),
+  );
+}

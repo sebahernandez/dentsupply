@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, type FormEvent } from 'react';
 import { ConfirmButton } from '@/components/form/confirm-button';
 import { FormError, StatusMessage, TextField } from '@/components/form/fields';
@@ -8,7 +9,11 @@ import { SectionCard } from '@/components/layout/section-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { useFocusFirstError } from '@/hooks/use-focus-first-error';
-import type { SourceStatus, SupplierSource } from '@/lib/api/types';
+import type {
+  IntegrationDetail,
+  SourceStatus,
+  SupplierSource,
+} from '@/lib/api/types';
 import { formatDateTime } from '@/lib/format';
 import {
   CONNECTION_FALLBACK,
@@ -20,6 +25,11 @@ import {
   WOOCOMMERCE_FAILURE_MESSAGES,
   describeLastSync,
 } from './labels';
+import {
+  HEALTH_EXPLANATIONS,
+  HEALTH_LABELS,
+  healthTone,
+} from './integration-health';
 
 // --- Result of a connection (query params of the callback redirect) ----------
 
@@ -87,12 +97,32 @@ const STATUS_VARIANT: Record<
   REVOKED: 'destructive',
 };
 
+/** The one health of an integration, always with its words (HU-054). */
+export function HealthBadge({
+  health,
+}: {
+  health: IntegrationDetail['health'];
+}) {
+  return (
+    <Badge
+      variant={healthTone(health)}
+      data-testid="health"
+      data-health={health}
+    >
+      {HEALTH_LABELS[health]}
+    </Badge>
+  );
+}
+
 export function SourceCard({
   source,
+  integration,
   canDisconnect,
   onDisconnect,
 }: {
   source: SupplierSource;
+  /** Health and detail of a private integration (HU-054). */
+  integration?: IntegrationDetail;
   canDisconnect: boolean;
   onDisconnect: () => Promise<void>;
 }) {
@@ -111,11 +141,30 @@ export function SourceCard({
             {source.domain ? ` · ${source.domain}` : ''}
           </span>
         </div>
-        <Badge variant={STATUS_VARIANT[source.status]}>
-          {SOURCE_STATUS_LABELS[source.status]}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {integration ? <HealthBadge health={integration.health} /> : null}
+          <Badge variant={STATUS_VARIANT[source.status]}>
+            {SOURCE_STATUS_LABELS[source.status]}
+          </Badge>
+        </div>
       </div>
       <p className="text-sm">{SOURCE_STATUS_EXPLANATIONS[source.status]}</p>
+      {integration ? (
+        <p className="text-sm text-muted-foreground">
+          {HEALTH_EXPLANATIONS[integration.health]}
+        </p>
+      ) : null}
+      {integration ? (
+        <div>
+          <Link
+            href={`/supplier/integrations/${source.id}`}
+            aria-label={`Ver detalle de ${source.name}`}
+            className="text-sm underline underline-offset-4"
+          >
+            Ver detalle
+          </Link>
+        </div>
+      ) : null}
       {source.status !== 'REVOKED'
         ? lines.map((line) => (
             <p key={line} className="text-sm text-muted-foreground">
@@ -143,10 +192,13 @@ export function SourceCard({
 
 export function SourceList({
   sources,
+  integrations,
   canDisconnect,
   onDisconnect,
 }: {
   sources: SupplierSource[];
+  /** Private integrations by source id, with their health. */
+  integrations?: Record<string, IntegrationDetail>;
   canDisconnect: boolean;
   onDisconnect: (sourceId: string) => Promise<void>;
 }) {
@@ -163,6 +215,7 @@ export function SourceList({
         <SourceCard
           key={source.id}
           source={source}
+          integration={integrations?.[source.id]}
           canDisconnect={canDisconnect}
           onDisconnect={() => onDisconnect(source.id)}
         />

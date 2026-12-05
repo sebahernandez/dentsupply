@@ -3,13 +3,20 @@
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { PageError, PageLoading } from '@/components/layout/page-states';
+import { StatusMessage } from '@/components/form/fields';
 import { ReasonForm } from '@/components/form/reason-form';
 import { SectionCard } from '@/components/layout/section-card';
 import { useFormAction } from '@/hooks/use-form-action';
 import { useResource } from '@/hooks/use-resource';
 import { api } from '@/lib/api/endpoints';
+import { ApiError, isApiError } from '@/lib/api/client';
 import type { PermissionBasis } from '@/lib/api/types';
 import { errorMessage } from '@/lib/errors/messages';
+import { formatDateTime } from '@/lib/format';
+import {
+  describeSyncOutcome,
+  describeSyncRateLimit,
+} from '@/features/supplier/integration-health';
 import {
   ActivateForm,
   EvidenceSection,
@@ -72,12 +79,15 @@ export function SourceDetailContainer({ sourceId }: { sourceId: string }) {
         source.kind === 'PUBLIC'
           ? (await api.sourceUrls(sourceId, { signal })).urls
           : null;
-      return { source, urls };
+      // The full history (the detail only carries the most recent runs).
+      const { runs } = await api.sourceRuns(sourceId, { signal });
+      return { source, urls, runs };
     },
     [sourceId],
   );
   const { resource, reload } = useResource(load);
   const [urlStatus, setUrlStatus] = useState<string>();
+  const [syncStatus, setSyncStatus] = useState<string>();
 
   const activate = useFormAction(
     useCallback(
@@ -96,13 +106,38 @@ export function SourceDetailContainer({ sourceId }: { sourceId: string }) {
     ),
   );
 
+  /**
+   * Staff "sync now" (HU-058): a rate-limited request says when it can be
+   * asked again; a run in progress is returned instead of creating another.
+   */
+  async function syncNow(reason: string) {
+    setSyncStatus(undefined);
+    try {
+      const result = await api.syncSourceNow(sourceId, reason);
+      setSyncStatus(describeSyncOutcome(result, formatDateTime));
+    } catch (error) {
+      if (isApiError(error) && error.code === 'SYNC_RATE_LIMITED') {
+        // `_` is the form-level slot of the API's field errors.
+        throw new ApiError({
+          status: error.status,
+          code: error.code,
+          message: error.message,
+          fields: {
+            _: [describeSyncRateLimit(error.extra.allowedAt, formatDateTime)],
+          },
+        });
+      }
+      throw error;
+    }
+  }
+
   if (resource.status === 'loading') return <PageLoading />;
   if (resource.status === 'error') {
     return (
       <PageError message={errorMessage(resource.error)} onRetry={reload} />
     );
   }
-  const { source, urls } = resource.data;
+  const { source, urls, runs } = resource.data;
   const isPublic = source.kind === 'PUBLIC';
   const canActivate =
     isPublic &&
@@ -162,6 +197,41 @@ export function SourceDetailContainer({ sourceId }: { sourceId: string }) {
           />
         </SectionCard>
       ) : null}
+      {source.status === 'ACTIVE' ? (
+        <SectionCard
+          title="Sincronizar ahora"
+          description={`Pide una sincronización inmediata. Límite: una cada ${isPublic ? '24 horas' : 'hora'} por fuente; si ya hay una en curso, se muestra esa. El motivo queda en la auditoría.`}
+        >
+          <StatusMessage tone="success">{syncStatus}</StatusMessage>
+          <ReasonForm
+            ariaLabel="Sincronizar ahora"
+            label="Motivo de la sincronización"
+            submitLabel="Sincronizar ahora"
+            pendingLabel="Pidiendo…"
+            action={syncNow}
+            onDone={reload}
+          />
+        </SectionCard>
+      ) : null}
+      {source.status !== 'REVOKED' ? (
+        <SectionCard
+          title="Revocar la fuente"
+          description={
+            isPublic
+              ? 'Se retiró el permiso: sus publicaciones dejan de estar vigentes de inmediato y habilitarla de nuevo requiere una nueva verificación. El motivo queda en la auditoría.'
+              : 'Sus publicaciones dejan de estar vigentes de inmediato, se eliminan sus credenciales y queda «Requiere reconexión». Se avisa a los propietarios del proveedor con el motivo.'
+          }
+        >
+          <ReasonForm
+            ariaLabel="Revocar la fuente"
+            label="Motivo de la revocación"
+            submitLabel="Revocar fuente"
+            variant="destructive"
+            action={(reason) => api.revokeSource(sourceId, reason)}
+            onDone={reload}
+          />
+        </SectionCard>
+      ) : null}
       {isPublic && urls ? (
         <UrlListEditor
           value={urls}
@@ -182,7 +252,7 @@ export function SourceDetailContainer({ sourceId }: { sourceId: string }) {
           }}
         />
       ) : null}
-      <RunsTable runs={source.recentRuns} />
+      <RunsTable runs={runs} />
     </div>
   );
 }

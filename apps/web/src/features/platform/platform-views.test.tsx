@@ -1,8 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { ApiError, isApiError } from '@/lib/api/client';
 import type { StaffSupplierRequest } from '@/lib/api/types';
-import { StaffRequestCard } from './requests-views';
+import { errorMessage } from '@/lib/errors/messages';
+import { decidingOnce } from './requests-container';
+import { StaffRequestCard, describeDecision } from './requests-views';
 import { ShopifyAppSection } from './suppliers-views';
 import { UrlListEditor } from './sources-views';
 
@@ -22,6 +25,7 @@ const request = (
   decidedAt: null,
   rejectionReason: null,
   requester: { id: 'u1', name: 'Marcela', email: 'marcela@example.test' },
+  decidedBy: null,
   decisionNote: null,
   supplierId: null,
 });
@@ -157,5 +161,56 @@ describe('UrlListEditor', () => {
     expect(screen.getByLabelText('URLs de productos')).toHaveValue(
       'https://a.example.cl/p/1',
     );
+  });
+});
+
+describe('describeDecision (HU-057)', () => {
+  it("says who decided and when, and that a cancellation was the requester's", () => {
+    expect(
+      describeDecision({
+        status: 'APPROVED',
+        decidedAt: '2026-12-01T10:00:00.000Z',
+        decidedBy: { id: 'a', name: 'Ana Admin' },
+      }),
+    ).toMatch(/^Aprobada por Ana Admin el /);
+    expect(
+      describeDecision({
+        status: 'REJECTED',
+        decidedAt: null,
+        decidedBy: null,
+      }),
+    ).toBe('Rechazada por una cuenta que ya no existe.');
+    expect(
+      describeDecision({
+        status: 'CANCELLED',
+        decidedAt: '2026-12-01T10:00:00.000Z',
+        decidedBy: null,
+      }),
+    ).toMatch(/^Cancelada por quien la envió el /);
+  });
+});
+
+describe('decidingOnce (HU-057)', () => {
+  it('turns the 409 of a lost race into its own error', async () => {
+    const lost = new ApiError({
+      status: 409,
+      code: 'REQUEST_NOT_PENDING',
+      message: 'x',
+    });
+    const error = await decidingOnce(Promise.reject(lost)).catch(
+      (failure: unknown) => failure,
+    );
+    expect(isApiError(error) && error.code).toBe('REQUEST_ALREADY_DECIDED');
+    expect(errorMessage(error)).toBe(
+      'La solicitud ya fue decidida por otro administrador.',
+    );
+  });
+  it('lets any other failure through', async () => {
+    const other = new ApiError({
+      status: 403,
+      code: 'CONFLICT_OF_INTEREST',
+      message: 'x',
+    });
+    await expect(decidingOnce(Promise.reject(other))).rejects.toBe(other);
   });
 });

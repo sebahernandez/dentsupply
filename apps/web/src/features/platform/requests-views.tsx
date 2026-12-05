@@ -10,6 +10,23 @@ import {
   STATUS_LABELS,
 } from '@/features/supplier/supplier-views';
 
+/** Who closed the request and when (HU-057); a cancelled one is the requester's. */
+export function describeDecision(
+  request: Pick<StaffSupplierRequest, 'status' | 'decidedAt' | 'decidedBy'>,
+): string {
+  const at = request.decidedAt
+    ? ` el ${formatDateTime(request.decidedAt)}`
+    : '';
+  if (request.status === 'CANCELLED') {
+    return `Cancelada por quien la envió${at}.`;
+  }
+  const verb = request.status === 'APPROVED' ? 'Aprobada' : 'Rechazada';
+  const who = request.decidedBy
+    ? ` por ${request.decidedBy.name}`
+    : ' por una cuenta que ya no existe';
+  return `${verb}${who}${at}.`;
+}
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="grid gap-0.5 sm:grid-cols-[12rem_1fr] sm:gap-3">
@@ -51,6 +68,9 @@ export function StaffRequestCard({
           <Row label="Plataforma" value={PLATFORM_LABELS[request.platform]} />
           {request.message ? (
             <Row label="Mensaje" value={request.message} />
+          ) : null}
+          {request.status !== 'PENDING' ? (
+            <Row label="Decisión" value={describeDecision(request)} />
           ) : null}
           {request.decisionNote ? (
             <Row label="Nota interna" value={request.decisionNote} />

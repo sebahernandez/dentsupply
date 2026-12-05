@@ -40,6 +40,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   LAST_OWNER:
     'El proveedor debe conservar al menos un propietario (OWNER). Asigna ese rol a otro miembro primero.',
   REQUEST_NOT_PENDING: 'La solicitud ya no está pendiente.',
+  /** Client-side code: a staff decision lost the race (HU-057). */
+  REQUEST_ALREADY_DECIDED:
+    'La solicitud ya fue decidida por otro administrador.',
+  NOT_REVOKED: 'Solo se reconecta una integración que requiere reconexión.',
+  SOURCE_NOT_ACTIVE: 'Solo se puede sincronizar una integración activa.',
+  SYNC_RATE_LIMITED:
+    'Ya se pidió una sincronización manual hace poco. Podrás volver a pedirla más tarde.',
   NOT_A_PRIVATE_INTEGRATION:
     'Solo se pueden desconectar las integraciones privadas de tu tienda.',
   INVALID_SHOP:

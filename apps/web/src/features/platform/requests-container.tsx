@@ -5,21 +5,53 @@ import { SelectField } from '@/components/form/fields';
 import { PageError, PageLoading } from '@/components/layout/page-states';
 import { useResource } from '@/hooks/use-resource';
 import { api } from '@/lib/api/endpoints';
+import { ApiError, isApiError } from '@/lib/api/client';
 import type { SupplierRequestStatus } from '@/lib/api/types';
 import { errorMessage } from '@/lib/errors/messages';
 import { STATUS_LABELS } from '@/features/supplier/supplier-views';
 import { StaffRequestCard } from './requests-views';
 
-const FILTERS: SupplierRequestStatus[] = [
+type Filter = SupplierRequestStatus | 'ALL';
+
+const FILTERS: Filter[] = [
   'PENDING',
   'APPROVED',
   'REJECTED',
   'CANCELLED',
+  'ALL',
 ];
+
+const FILTER_LABELS: Record<Filter, string> = {
+  ...STATUS_LABELS,
+  ALL: 'Todas (pendientes primero)',
+};
+
+/**
+ * Two admins deciding at once: the loser gets a 409 and the request is already
+ * decided (HU-057). Shown with its own copy, never as a generic failure.
+ */
+export async function decidingOnce<T>(decision: Promise<T>): Promise<T> {
+  try {
+    return await decision;
+  } catch (error) {
+    if (
+      isApiError(error) &&
+      error.status === 409 &&
+      error.code === 'REQUEST_NOT_PENDING'
+    ) {
+      throw new ApiError({
+        status: 409,
+        code: 'REQUEST_ALREADY_DECIDED',
+        message: error.message,
+      });
+    }
+    throw error;
+  }
+}
 
 /** HU-039: the queue, oldest first (the API orders it). */
 export function RequestsContainer() {
-  const [status, setStatus] = useState<SupplierRequestStatus>('PENDING');
+  const [status, setStatus] = useState<Filter>('PENDING');
   const load = useCallback(
     (signal: AbortSignal) => api.staffSupplierRequests(status, { signal }),
     [status],
@@ -35,14 +67,12 @@ export function RequestsContainer() {
         name="status"
         label="Estado"
         value={status}
-        onChange={(event) =>
-          setStatus(event.target.value as SupplierRequestStatus)
-        }
+        onChange={(event) => setStatus(event.target.value as Filter)}
         className="w-fit"
       >
         {FILTERS.map((value) => (
           <option key={value} value={value}>
-            {STATUS_LABELS[value]}
+            {FILTER_LABELS[value]}
           </option>
         ))}
       </SelectField>
@@ -62,10 +92,12 @@ export function RequestsContainer() {
                 key={request.id}
                 request={request}
                 onApprove={(note) =>
-                  api.approveSupplierRequest(request.id, note.trim())
+                  decidingOnce(
+                    api.approveSupplierRequest(request.id, note.trim()),
+                  )
                 }
                 onReject={(reason) =>
-                  api.rejectSupplierRequest(request.id, reason)
+                  decidingOnce(api.rejectSupplierRequest(request.id, reason))
                 }
                 onDone={reload}
               />

@@ -8,6 +8,7 @@ import { PanelNav } from './panel-nav';
 import { useMySupplier } from './supplier-provider';
 import { SUPPLIER_ROLE_LABELS } from './supplier-views';
 import type { MySupplier } from '@/lib/api/types';
+import { cn } from '@/lib/utils';
 
 /**
  * Frame of every supplier panel page: the supplier name, the role and the
@@ -16,9 +17,12 @@ import type { MySupplier } from '@/lib/api/types';
  */
 export function PanelFrame({
   title,
+  wide = false,
   children,
 }: {
   title: string;
+  /** Wide tables (catalog, analytics, audit) need more room. */
+  wide?: boolean;
   children: (supplier: MySupplier) => ReactNode;
 }) {
   const { supplier } = useMySupplier();
@@ -40,7 +44,12 @@ export function PanelFrame({
     );
   }
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6">
+    <div
+      className={cn(
+        'mx-auto grid w-full gap-6',
+        wide ? 'max-w-6xl' : 'max-w-3xl',
+      )}
+    >
       <div className="grid gap-1">
         <p className="text-sm text-muted-foreground">
           {supplier.name} · {SUPPLIER_ROLE_LABELS[supplier.role]}

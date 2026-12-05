@@ -8,8 +8,11 @@ describe('abilitiesOf (HU-041)', () => {
       manageMembers: true,
       manageInvitations: true,
       connectIntegrations: true,
+      reconnectIntegrations: true,
+      syncIntegrations: true,
       disconnectIntegrations: true,
       seeSubscriptionHistory: true,
+      seeAudit: true,
     });
   });
   it('MANAGER handles integrations but not members', () => {
@@ -17,8 +20,11 @@ describe('abilitiesOf (HU-041)', () => {
       manageMembers: false,
       manageInvitations: false,
       connectIntegrations: true,
+      reconnectIntegrations: true,
+      syncIntegrations: true,
       disconnectIntegrations: true,
       seeSubscriptionHistory: false,
+      seeAudit: false,
     });
   });
   it('VIEWER only reads', () => {
@@ -29,14 +35,19 @@ describe('abilitiesOf (HU-041)', () => {
       panelLinks(role).map((link) => link.label);
     expect(labels('OWNER')).toEqual([
       'Resumen',
+      'Catálogo',
       'Integraciones',
+      'Analítica',
       'Miembros',
       'Invitaciones',
+      'Auditoría',
       'Suscripción',
     ]);
     expect(labels('MANAGER')).toEqual([
       'Resumen',
+      'Catálogo',
       'Integraciones',
+      'Analítica',
       'Suscripción',
     ]);
     expect(labels('VIEWER')).toEqual(labels('MANAGER'));

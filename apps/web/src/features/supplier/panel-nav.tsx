@@ -13,12 +13,17 @@ export function panelLinks(role: SupplierRole): PanelLink[] {
   const abilities = abilitiesOf(role);
   return [
     { href: '/supplier', label: 'Resumen' },
+    { href: '/supplier/catalog', label: 'Catálogo' },
     { href: '/supplier/integrations', label: 'Integraciones' },
+    { href: '/supplier/analytics', label: 'Analítica' },
     ...(abilities.manageMembers
       ? [{ href: '/supplier/members', label: 'Miembros' }]
       : []),
     ...(abilities.manageInvitations
       ? [{ href: '/supplier/invitations', label: 'Invitaciones' }]
+      : []),
+    ...(abilities.seeAudit
+      ? [{ href: '/supplier/audit', label: 'Auditoría' }]
       : []),
     { href: '/supplier/subscription', label: 'Suscripción' },
   ];

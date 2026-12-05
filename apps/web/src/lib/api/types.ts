@@ -204,7 +204,6 @@ export interface NormalizationView {
   contentUnit: BaseUnit | null;
 }
 
-export type TaxStatus = 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
 export type DeclaredStockState =
   'IN_STOCK' | 'OUT_OF_STOCK' | 'BACKORDER' | 'UNKNOWN';
 
@@ -555,6 +554,13 @@ export interface SupplierOverview {
   /** Only for the OWNER. */
   members: SupplierMember[] | null;
   sources: SupplierSource[];
+  /** Publication counts and the sources whose last sync failed (HU-051). */
+  summary: {
+    current: number;
+    notCurrent: number;
+    inReview: number;
+    failedSources: { id: string; name: string }[];
+  };
 }
 
 export interface DisconnectResult {
@@ -572,6 +578,8 @@ export interface ConnectStarted {
 
 export interface StaffSupplierRequest extends SupplierRequest {
   requester: { id: string; name: string; email: string };
+  /** Who decided (HU-057): null while PENDING. */
+  decidedBy: { id: string; name: string } | null;
   decisionNote: string | null;
   supplierId: string | null;
 }
@@ -1139,4 +1147,143 @@ export interface DraftLink {
   kind: ContactChannelKind;
   tooLong: boolean;
   draft: RfqDraft;
+}
+
+// --- Own catalog, integrations, analytics and audit (HU-053..HU-059). --------
+
+export type PublicationState = 'CURRENT' | 'NOT_CURRENT' | 'IN_REVIEW';
+export type PublicationClassification = 'LINKED' | 'UNCLASSIFIED' | 'IN_REVIEW';
+export type TaxStatus = 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+
+export interface CatalogItem {
+  id: string;
+  title: string | null;
+  code: string | null;
+  brand: string | null;
+  /** As the source declares it; null means "Precio por consultar". */
+  price: string | null;
+  currency: string | null;
+  taxStatus: TaxStatus;
+  stock: {
+    state: string;
+    quantity: string | null;
+    reported: string | null;
+  };
+  source: { id: string; name: string };
+  lastVerifiedAt: string | null;
+  state: PublicationState;
+  classification: PublicationClassification;
+  notes: {
+    price: string | null;
+    stock: string | null;
+    classification: string | null;
+  };
+}
+
+export interface Paginated {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface CatalogPage extends Paginated {
+  items: CatalogItem[];
+}
+
+export interface CatalogQuery {
+  page: number;
+  state?: PublicationState;
+  sourceId?: string;
+  q?: string;
+}
+
+export interface SyncErrors {
+  source: { id: string; name: string; kind: SourceKind };
+  lastSync: {
+    runId: string;
+    status: 'COMPLETED' | 'FAILED' | 'PARTIAL';
+    startedAt: string;
+    finishedAt: string | null;
+    durationMs: number | null;
+    errorCode: string | null;
+    errorCodes: Record<string, number>;
+    errorCount: number;
+    stopReason: string | null;
+  } | null;
+  items: { ref: string; code: string }[];
+  itemsListed: number;
+}
+
+export type IntegrationHealth =
+  'REQUIRES_RECONNECT' | 'SUSPENDED' | 'ERROR' | 'DELAYED' | 'HEALTHY';
+
+export interface IntegrationDetail {
+  id: string;
+  platform: 'SHOPIFY' | 'WOOCOMMERCE';
+  name: string;
+  shopDomain: string | null;
+  status: SourceStatus;
+  health: IntegrationHealth;
+  /** Scope names only: never a token or a key. */
+  grantedScopes: string[];
+  lastSuccessfulSyncAt: string | null;
+  lastAttemptAt: string | null;
+  nextScheduledSyncAt: string | null;
+  lastWebhookAt: string | null;
+  credentialsSavedAt: string | null;
+}
+
+export interface SyncNowResult {
+  outcome: 'QUEUED' | 'ALREADY_RUNNING' | 'ALREADY_QUEUED';
+  runId?: string;
+  requestId?: string;
+  at: string;
+}
+
+export type WeekFigure =
+  | { weekStart: string; status: 'OK'; appearances: number }
+  | { weekStart: string; status: 'BELOW_THRESHOLD' }
+  | { weekStart: string; status: 'INCOMPLETE' };
+
+export interface SupplierAnalytics {
+  /** The last 12 closed weeks, oldest first. */
+  weeks: string[];
+  openWeek: { weekStart: string; status: 'IN_PROGRESS' };
+  total: WeekFigure[];
+  publications: {
+    publicationId: string;
+    title: string | null;
+    code: string | null;
+    weeks: WeekFigure[];
+  }[];
+}
+
+export type AuditActor =
+  | { kind: 'STAFF'; label: string }
+  | { kind: 'SYSTEM' }
+  | { kind: 'MEMBER'; name: string };
+
+export interface AuditEvent {
+  id: string;
+  at: string;
+  action: string;
+  result: string;
+  target: { type: string; id: string | null };
+  /** Supplier audit: a kind. Platform audit: the person, or null. */
+  actor: AuditActor | { id: string; name: string } | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface AuditPage extends Paginated {
+  events: AuditEvent[];
+}
+
+export interface AuditQuery {
+  page: number;
+  from?: string;
+  to?: string;
+  action?: string;
+  targetType?: string;
+  targetId?: string;
 }

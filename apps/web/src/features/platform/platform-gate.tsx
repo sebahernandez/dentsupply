@@ -13,6 +13,7 @@ export const PLATFORM_LINKS = [
   { href: '/platform/supplier-requests', label: 'Solicitudes' },
   { href: '/platform/suppliers', label: 'Proveedores' },
   { href: '/platform/sources', label: 'Fuentes' },
+  { href: '/platform/audit', label: 'Auditoría' },
 ] as const;
 
 /**

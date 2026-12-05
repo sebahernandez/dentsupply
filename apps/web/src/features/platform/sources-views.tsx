@@ -457,7 +457,12 @@ function runStatus(status: string): string {
   );
 }
 
-/** Recent runs: status, attempts and counts. Never credentials or content. */
+function runDuration(ms: number | null): string {
+  if (ms === null) return '—';
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** Run history: status, duration, attempts, counts and error codes. Never credentials or content. */
 export function RunsTable({ runs }: { runs: SourceRun[] }) {
   return (
     <SectionCard title="Ejecuciones recientes">
@@ -469,6 +474,7 @@ export function RunsTable({ runs }: { runs: SourceRun[] }) {
             <TableRow>
               <TableHead>Inicio</TableHead>
               <TableHead>Estado</TableHead>
+              <TableHead>Duración</TableHead>
               <TableHead>Intentos</TableHead>
               <TableHead>Conteos</TableHead>
               <TableHead>Detalle</TableHead>
@@ -479,6 +485,7 @@ export function RunsTable({ runs }: { runs: SourceRun[] }) {
               <TableRow key={run.id} data-testid="run-row">
                 <TableCell>{formatDateTime(run.startedAt)}</TableCell>
                 <TableCell>{runStatus(run.status)}</TableCell>
+                <TableCell>{runDuration(run.durationMs)}</TableCell>
                 <TableCell>{run.attempt}</TableCell>
                 <TableCell>
                   {run.created} nuevas · {run.updated} actualizadas ·{' '}
@@ -491,6 +498,14 @@ export function RunsTable({ runs }: { runs: SourceRun[] }) {
                   ) : null}
                   {run.errorCode ? (
                     <span>{describeErrorCode(run.errorCode)}</span>
+                  ) : null}
+                  {Object.keys(run.errorCodes ?? {}).length > 0 ? (
+                    <span data-testid="run-error-codes">
+                      Códigos:{' '}
+                      {Object.entries(run.errorCodes)
+                        .map(([code, count]) => `${code} (${count})`)
+                        .join(', ')}
+                    </span>
                   ) : null}
                 </TableCell>
               </TableRow>

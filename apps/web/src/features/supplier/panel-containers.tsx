@@ -147,12 +147,28 @@ function IntegrationsBody({ supplier }: { supplier: MySupplier }) {
   // credentials can be listed, and only to those who may disconnect it.
   const canList = active || abilities.disconnectIntegrations;
   const load = useCallback(
-    async (signal: AbortSignal) =>
-      !canList
-        ? { sources: [] }
-        : active
-          ? api.supplierSources(supplier.id, { signal })
-          : api.connectedIntegrations(supplier.id, { signal }),
+    async (signal: AbortSignal) => {
+      if (!canList) return { sources: [], integrations: {} };
+      if (!active) {
+        const connected = await api.connectedIntegrations(supplier.id, {
+          signal,
+        });
+        return { sources: connected.sources, integrations: {} };
+      }
+      const [list, health] = await Promise.all([
+        api.supplierSources(supplier.id, { signal }),
+        api.supplierIntegrations(supplier.id, { signal }),
+      ]);
+      return {
+        sources: list.sources,
+        integrations: Object.fromEntries(
+          health.integrations.map((integration) => [
+            integration.id,
+            integration,
+          ]),
+        ),
+      };
+    },
     [supplier.id, active, canList],
   );
   const { resource, reload } = useResource(load);
@@ -207,9 +223,10 @@ function IntegrationsBody({ supplier }: { supplier: MySupplier }) {
       {disconnectError ? <PageError message={disconnectError} /> : null}
       {canList ? (
         <Loaded resource={resource} reload={reload}>
-          {({ sources }) => (
+          {({ sources, integrations }) => (
             <SourceList
               sources={sources}
+              integrations={integrations}
               canDisconnect={abilities.disconnectIntegrations}
               onDisconnect={(sourceId) =>
                 disconnect(

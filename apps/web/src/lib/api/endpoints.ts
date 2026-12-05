@@ -1,6 +1,15 @@
 import { apiRequest, type RequestOptions } from './client';
 import type {
   AccountType,
+  AuditPage,
+  AuditQuery,
+  CatalogPage,
+  CatalogQuery,
+  IntegrationDetail,
+  SourceRun,
+  SupplierAnalytics,
+  SyncErrors,
+  SyncNowResult,
   ComparisonHistoryEntry,
   ComparisonRun,
   ComparisonSelection,
@@ -61,6 +70,17 @@ import type {
 } from './types';
 
 type Opts = Pick<RequestOptions, 'signal'>;
+
+/** Builds `?a=1&b=2` from the defined values only. */
+export function queryString(
+  values: Record<string, string | number | undefined>,
+) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  return query.size > 0 ? `?${query.toString()}` : '';
+}
 
 const post = <T>(path: string, body?: unknown, opts: Opts = {}) =>
   apiRequest<T>(path, { method: 'POST', body: body ?? {}, ...opts });
@@ -609,7 +629,7 @@ export const api = {
 
   // Platform admin (HU-030, HU-039, HU-040). PLATFORM_ADMIN only; a 404 for
   // everyone else.
-  staffSupplierRequests: (status: SupplierRequestStatus, opts?: Opts) =>
+  staffSupplierRequests: (status: SupplierRequestStatus | 'ALL', opts?: Opts) =>
     apiRequest<{ requests: StaffSupplierRequest[] }>(
       `/platform/supplier-requests?status=${status}`,
       opts,
@@ -688,4 +708,54 @@ export const api = {
       method: 'PUT',
       body: { urls },
     }),
+  // Own catalog, integrations, analytics and audit (HU-053..HU-059).
+  supplierCatalog: (supplierId: string, query: CatalogQuery, opts?: Opts) =>
+    apiRequest<CatalogPage>(
+      `/suppliers/${supplierId}/catalog${queryString({ ...query })}`,
+      opts,
+    ),
+  supplierSyncErrors: (supplierId: string, sourceId: string, opts?: Opts) =>
+    apiRequest<SyncErrors>(
+      `/suppliers/${supplierId}/sources/${sourceId}/sync-errors`,
+      opts,
+    ),
+  supplierIntegrations: (supplierId: string, opts?: Opts) =>
+    apiRequest<{ integrations: IntegrationDetail[] }>(
+      `/suppliers/${supplierId}/integrations`,
+      opts,
+    ),
+  supplierIntegration: (supplierId: string, sourceId: string, opts?: Opts) =>
+    apiRequest<IntegrationDetail>(
+      `/suppliers/${supplierId}/integrations/${sourceId}`,
+      opts,
+    ),
+  reconnectIntegration: (supplierId: string, sourceId: string) =>
+    post<ConnectStarted>(
+      `/suppliers/${supplierId}/integrations/${sourceId}/reconnect`,
+    ),
+  syncIntegrationNow: (supplierId: string, sourceId: string) =>
+    post<SyncNowResult>(
+      `/suppliers/${supplierId}/integrations/${sourceId}/sync`,
+    ),
+  supplierAnalytics: (supplierId: string, opts?: Opts) =>
+    apiRequest<SupplierAnalytics>(`/suppliers/${supplierId}/analytics`, opts),
+  supplierAudit: (supplierId: string, query: AuditQuery, opts?: Opts) =>
+    apiRequest<AuditPage>(
+      `/suppliers/${supplierId}/audit${queryString({ ...query })}`,
+      opts,
+    ),
+  platformAudit: (query: AuditQuery, opts?: Opts) =>
+    apiRequest<AuditPage>(`/platform/audit${queryString({ ...query })}`, opts),
+  revokeSource: (sourceId: string, reason: string) =>
+    post<{ source: StaffSourceDetail }>(
+      `/platform/sources/${sourceId}/revoke`,
+      { reason },
+    ),
+  syncSourceNow: (sourceId: string, reason: string) =>
+    post<SyncNowResult>(`/platform/sources/${sourceId}/sync`, { reason }),
+  sourceRuns: (sourceId: string, opts?: Opts) =>
+    apiRequest<{ runs: SourceRun[] }>(
+      `/platform/sources/${sourceId}/runs`,
+      opts,
+    ),
 };

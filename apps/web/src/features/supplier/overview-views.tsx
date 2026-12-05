@@ -91,6 +91,98 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+function Count({
+  label,
+  value,
+  testId,
+}: {
+  label: string;
+  value: number;
+  testId: string;
+}) {
+  return (
+    <div className="grid gap-0.5 rounded-lg border p-3" data-testid={testId}>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * Publication counts and the sources whose last sync failed (HU-051), with the
+ * accesses to the own catalog and the aggregated analytics. Nothing here
+ * comes from professionals' activity, and nothing offers a paid position.
+ */
+export function PublicationsSummary({
+  summary,
+}: {
+  summary: SupplierOverview['summary'];
+}) {
+  return (
+    <SectionCard
+      title="Tus publicaciones"
+      description="Cantidad de publicaciones por estado. Si aún no sincronizas una fuente, los conteos quedan en cero."
+      action={
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/supplier/catalog"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Ver catálogo propio
+          </Link>
+          <Link
+            href="/supplier/analytics"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Ver analítica
+          </Link>
+        </div>
+      }
+    >
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <Count
+          label="Vigentes"
+          value={summary.current}
+          testId="count-current"
+        />
+        <Count
+          label="No vigentes"
+          value={summary.notCurrent}
+          testId="count-not-current"
+        />
+        <Count
+          label="En revisión"
+          value={summary.inReview}
+          testId="count-in-review"
+        />
+      </dl>
+      <div className="grid gap-1" data-testid="failed-sources">
+        <h3 className="text-sm font-medium">
+          Fuentes cuya última sincronización falló
+        </h3>
+        {summary.failedSources.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Ninguna fuente con error en su última sincronización.
+          </p>
+        ) : (
+          <ul className="grid gap-1 text-sm">
+            {summary.failedSources.map((source) => (
+              <li key={source.id}>
+                <Link
+                  href={`/supplier/catalog?sourceId=${source.id}`}
+                  className="underline underline-offset-4"
+                >
+                  {source.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
 /** Summary of an approved supplier with a subscription in force. */
 export function OverviewView({
   overview,
@@ -104,6 +196,7 @@ export function OverviewView({
   const { supplier, sources, members } = overview;
   return (
     <div className="grid gap-6">
+      <PublicationsSummary summary={overview.summary} />
       <SectionCard
         title="Datos de la empresa"
         action={<SubscriptionBadge subscription={overview.subscription} />}
