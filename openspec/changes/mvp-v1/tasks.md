@@ -15,7 +15,7 @@
 - [x] 10. Implementar paneles, roles, suscripciones y agregación privada (HU-051–060)
   - [x] 10a. Backend y worker: resumen del panel, catálogo propio, salud y reconexión de integraciones, sincronización manual, analítica agregada con umbral, revocación e historial de fuentes, lectura e inmutabilidad de auditoría y casos de aislamiento
   - [x] 10b. Pantallas web del panel, catálogo propio, integraciones, analítica, auditoría y fuentes de plataforma
-- [ ] 11. Completar pruebas E2E de aislamiento, SSRF, concurrencia, fallos y frescura
+- [x] 11. Completar pruebas E2E de aislamiento, SSRF, concurrencia, fallos y frescura
 - [ ] 12. Ejecutar piloto odontológico y validar resultados
 
 > Orden de ejecución (23-11-2026): la 06 se implementa antes que la 05. Se conserva la numeración original para no romper referencias.
