@@ -144,7 +144,7 @@ export class RemapService {
       const trimmed = value.trim();
       return trimmed === '' ? null : trimmed;
     };
-    const invalidReasons = validateItem(item);
+    const invalidReasons = validateItem(item, source.kind);
     const supplierStatus = await repo.lockSupplierStatus(source.supplierId);
     const sourceStatus = await repo.getSourceStatus(source.id);
     // Only INVALID <-> valid moves here: a publication that is MISSING or

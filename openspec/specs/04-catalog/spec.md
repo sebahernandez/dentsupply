@@ -42,9 +42,15 @@ El sistema SHALL importar publicaciones de proveedores preservando proveedor, fu
 - **THEN** sus publicaciones de integraciones privadas pasan a NOT_CURRENT, se conservan como históricas no vigentes y dejan de aparecer como ofertas vigentes
 
 #### Scenario: Publicación inválida
-- **GIVEN** una publicación sin título, sin identificador externo o con una URL que no es https
+- **GIVEN** una publicación sin título, sin identificador externo o con una URL presente que no es https
 - **WHEN** se importa
 - **THEN** se guarda en estado INVALID con el motivo y nunca aparece en búsquedas
+
+#### Scenario: URL según el tipo de fuente
+- **GIVEN** una publicación sin URL
+- **WHEN** se importa desde Shopify, WooCommerce o una fuente pública
+- **THEN** se guarda en estado INVALID con el motivo URL_NOT_HTTPS
+- **AND** si se importa desde un archivo del proveedor, es válida y se guarda sin URL.
 
 #### Scenario: Contenido original no ejecutable
 - **GIVEN** una publicación cuyo contenido original incluye HTML o scripts

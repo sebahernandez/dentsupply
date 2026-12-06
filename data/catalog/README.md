@@ -46,7 +46,7 @@ never marks publications as missing. See `examples/import-example.json`.
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `id`               | External identifier (string or number). Required, else the item is INVALID                                                    |
 | `sku`              | Supplier SKU                                                                                                                  |
-| `url`              | Product page. Must be `https://`, else the item is INVALID                                                                    |
+| `url`              | Product page. Optional in supplier files; when present it must be `https://`, else the item is INVALID                        |
 | `title`            | Required, else the item is INVALID                                                                                            |
 | `brand`            | Brand as written at the source                                                                                                |
 | `price`            | Price **per pack**: a JSON number or a plain machine decimal string (`12990`, `"12990"`, `"19.99"`). See the price rule below |

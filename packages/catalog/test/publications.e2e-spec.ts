@@ -377,7 +377,6 @@ describe('HU-024 Publicación inválida', () => {
       { url: 'http://tienda.example.test/p/1' },
       'URL_NOT_HTTPS',
     ],
-    ['sin URL', { url: undefined }, 'URL_NOT_HTTPS'],
   ])('se guarda INVALID con el motivo: %s', async (_name, change, reason) => {
     const summary = await h.sync(sourceId, [
       fileItem({ id: 'bad', ...change }),
@@ -391,6 +390,19 @@ describe('HU-024 Publicación inválida', () => {
     expect(await versionsOf(publication!.id)).toHaveLength(1);
     // Invalid publications have no offer.
     expect(await h.prisma.offer.count()).toBe(0);
+  });
+
+  it('un archivo de proveedor sin URL se importa como publicación válida (06-12-2026)', async () => {
+    const summary = await h.sync(sourceId, [
+      fileItem({ id: 'sin-url', url: undefined }),
+    ]);
+    expect(summary.counts).toMatchObject({ created: 1, invalid: 0 });
+    const [publication] = await publications();
+    expect(publication).toMatchObject({
+      status: 'ACTIVE',
+      invalidReason: null,
+      url: null,
+    });
   });
 
   it('sin identificador externo se guarda INVALID y reimportar no la duplica', async () => {

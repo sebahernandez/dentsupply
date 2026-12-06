@@ -466,7 +466,7 @@ export class IngestionService {
         // A publication without an external id is stored under a deterministic
         // synthetic id, so re-importing the same content stays idempotent.
         externalId: declaredId ?? `invalid-missing-id:${hash.slice(0, 32)}`,
-        invalidReasons: validateItem(item),
+        invalidReasons: validateItem(item, source.kind),
       };
     });
     const existing = await repo.findPublications(

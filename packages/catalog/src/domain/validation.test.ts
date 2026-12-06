@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FeedItem } from './types.js';
+import type { FeedItem, SourceKind } from './types.js';
 import { validateItem } from './validation.js';
 
 const valid: FeedItem = {
@@ -18,7 +18,7 @@ const valid: FeedItem = {
 
 describe('Publicación inválida', () => {
   it('una publicación completa es válida', () => {
-    expect(validateItem(valid)).toEqual([]);
+    expect(validateItem(valid, 'SHOPIFY')).toEqual([]);
   });
 
   it.each([
@@ -41,6 +41,34 @@ describe('Publicación inválida', () => {
       ['MISSING_TITLE', 'MISSING_EXTERNAL_ID', 'URL_NOT_HTTPS'],
     ],
   ])('%s', (_name, change, reasons) => {
-    expect(validateItem({ ...valid, ...change })).toEqual(reasons);
+    expect(validateItem({ ...valid, ...change }, 'SHOPIFY')).toEqual(reasons);
+  });
+});
+
+describe('URL según el tipo de fuente (decisión 06-12-2026)', () => {
+  it.each<[SourceKind]>([['SHOPIFY'], ['WOOCOMMERCE'], ['PUBLIC']])(
+    '%s exige URL https',
+    (kind) => {
+      expect(validateItem({ ...valid, url: null }, kind)).toEqual([
+        'URL_NOT_HTTPS',
+      ]);
+      expect(validateItem({ ...valid, url: '  ' }, kind)).toEqual([
+        'URL_NOT_HTTPS',
+      ]);
+    },
+  );
+
+  it('un archivo de proveedor puede omitir la URL', () => {
+    expect(validateItem({ ...valid, url: null }, 'FILE_IMPORT')).toEqual([]);
+    expect(validateItem({ ...valid, url: '   ' }, 'FILE_IMPORT')).toEqual([]);
+  });
+
+  it('un archivo de proveedor con URL presente igual la exige https', () => {
+    expect(
+      validateItem({ ...valid, url: 'http://example.test/p' }, 'FILE_IMPORT'),
+    ).toEqual(['URL_NOT_HTTPS']);
+    expect(
+      validateItem({ ...valid, url: 'https://example.test/p' }, 'FILE_IMPORT'),
+    ).toEqual([]);
   });
 });
