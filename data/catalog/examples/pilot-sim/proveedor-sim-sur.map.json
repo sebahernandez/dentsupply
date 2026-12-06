@@ -1,0 +1,9 @@
+{
+  "Código": "codigo_interno",
+  "Descripción": "nombre_producto",
+  "Marca": "marca",
+  "Precio Neto": "precio_por_envase",
+  "IVA": "incluye_iva",
+  "Disponibilidad": "stock",
+  "EAN": "codigo_barras_ean"
+}

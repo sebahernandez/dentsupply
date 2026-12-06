@@ -1,8 +1,16 @@
 #!/usr/bin/env node
 import { userInfo } from 'node:os';
-import { resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createPrismaClient } from '@dentsupply/db';
+import { resolveRepoPath, resolveUserPath } from './cli-paths.js';
+import {
+  CsvConvertError,
+  convertCsv,
+  parseDelimiterOption,
+  parseHeaderMap,
+} from './domain/csv-converter.js';
 import { IngestionService } from './application/ingestion-service.js';
 import { RenormalizationService } from './application/renormalization-service.js';
 import { SupplierSuspensionService } from './application/supplier-suspension-service.js';
@@ -22,6 +30,10 @@ import { PrismaCatalogStore } from './infrastructure/prisma-catalog-store.js';
 
 const USAGE = `Usage: dentsupply-catalog <command> [options]
 
+  convert-csv      --file <in.csv> --out <out.json> [--map <map.json>]
+                   [--delimiter ,|;|tab] [--currency CLP] [--complete true|false]
+                   (supplier CSV -> FILE_IMPORT json; default columns are the pilot
+                   template headers; prices are passed through untouched; no DATABASE_URL)
   load-brands      [--file data/catalog/brands.json]
   register-source  --supplier-name <name> --supplier-kind ASSOCIATE|EXTERNAL
                    --source-name <name> [--private]
@@ -42,9 +54,10 @@ const USAGE = `Usage: dentsupply-catalog <command> [options]
 
 DATABASE_URL must point to the database.`;
 
-// pnpm runs scripts from the package directory; INIT_CWD is where the user was.
-const fromUserDir = (path: string) =>
-  resolve(process.env.INIT_CWD ?? process.cwd(), path);
+// Typed paths resolve against where the user ran pnpm (INIT_CWD); defaults that
+// live in the repository resolve against the workspace root.
+const fromUserDir = (path: string) => resolveUserPath(path);
+const fromRepoRoot = (path: string) => resolveRepoPath(path);
 
 function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
@@ -58,6 +71,47 @@ const operator = () => {
     return 'unknown';
   }
 };
+
+async function convertCsvCommand(values: {
+  file?: string | undefined;
+  out?: string | undefined;
+  map?: string | undefined;
+  delimiter?: string | undefined;
+  currency?: string | undefined;
+  complete?: string | undefined;
+}): Promise<number> {
+  if (!values.file || !values.out) {
+    process.stderr.write(`${USAGE}\n`);
+    return 1;
+  }
+  if (
+    values.complete !== undefined &&
+    values.complete !== 'true' &&
+    values.complete !== 'false'
+  ) {
+    process.stderr.write('--complete must be true or false\n');
+    return 1;
+  }
+  const map = values.map
+    ? parseHeaderMap(
+        JSON.parse(await readFile(fromUserDir(values.map), 'utf8')) as unknown,
+      )
+    : undefined;
+  const result = convertCsv(await readFile(fromUserDir(values.file)), {
+    ...(map ? { map } : {}),
+    ...(values.delimiter
+      ? { delimiter: parseDelimiterOption(values.delimiter) }
+      : {}),
+    ...(values.currency ? { currency: values.currency } : {}),
+    ...(values.complete ? { complete: values.complete === 'true' } : {}),
+  });
+  const out = fromUserDir(values.out);
+  await mkdir(dirname(out), { recursive: true });
+  await writeFile(out, `${JSON.stringify(result.output, null, 2)}\n`, 'utf8');
+  // Counts only: prices and other values are never printed.
+  print({ ...result.summary, out });
+  return 0;
+}
 
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
@@ -79,8 +133,15 @@ async function main(): Promise<number> {
       force: { type: 'boolean', default: false },
       email: { type: 'string' },
       role: { type: 'string' },
+      out: { type: 'string' },
+      map: { type: 'string' },
+      delimiter: { type: 'string' },
+      currency: { type: 'string' },
+      complete: { type: 'string' },
     },
   });
+
+  if (command === 'convert-csv') return convertCsvCommand(values);
 
   const prisma = createPrismaClient();
   try {
@@ -91,7 +152,9 @@ async function main(): Promise<number> {
         print(
           await loadBrandDictionaryFromPath(
             prisma,
-            fromUserDir(values.file ?? 'data/catalog/brands.json'),
+            values.file
+              ? fromUserDir(values.file)
+              : fromRepoRoot('data/catalog/brands.json'),
           ),
         );
         return 0;
@@ -175,7 +238,9 @@ async function main(): Promise<number> {
       case 'load-canonical': {
         const loader = new CanonicalLoader(prisma);
         const result = await loader.loadFromPath(
-          fromUserDir(values.file ?? 'data/catalog/canonical.json'),
+          values.file
+            ? fromUserDir(values.file)
+            : fromRepoRoot('data/catalog/canonical.json'),
           operator(),
         );
         // Variants may have changed: re-evaluate every publication.
@@ -226,8 +291,15 @@ async function main(): Promise<number> {
 main().then(
   (code) => process.exit(code),
   (error: unknown) => {
-    if (error instanceof PlatformRoleError) {
-      process.stderr.write(`${error.code}: ${error.message}\n`);
+    if (
+      error instanceof PlatformRoleError ||
+      error instanceof CsvConvertError
+    ) {
+      process.stderr.write(
+        error instanceof CsvConvertError
+          ? `${error.name}: ${error.message}\n`
+          : `${error.code}: ${error.message}\n`,
+      );
       process.exit(1);
     }
     process.stderr.write(

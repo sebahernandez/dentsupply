@@ -57,6 +57,39 @@ never marks publications as missing. See `examples/import-example.json`.
 | `gtin`             | Barcode (GTIN/EAN/UPC) as declared; only a valid length and check digit counts as a strong identifier                         |
 | `manufacturerCode` | Manufacturer part code; a strong identifier only together with a normalized brand                                             |
 
+### Converting supplier CSV files (`convert-csv`)
+
+Turns a supplier CSV into the import format above; it needs no database.
+
+```sh
+pnpm --filter @dentsupply/catalog cli convert-csv --file supplier.csv --out out/supplier.json \
+  [--map supplier.map.json] [--delimiter ,|;|tab] [--currency CLP] [--complete true|false]
+```
+
+- Default columns are the headers of `docs/pilot/plantilla-catalogo-proveedor.csv`:
+  `codigo_interno` (`id`), `nombre_producto` (`title`), `marca` (`brand`),
+  `precio_por_envase` (`price`), `incluye_iva` (`priceIncludesTax`), `stock`,
+  `codigo_barras_ean` (`gtin`), `codigo_fabricante` (`manufacturerCode`), `sku`,
+  `url_producto` (`url`). `currency` comes from `--currency` (default `CLP`).
+- `--map` is a JSON object `{ "<source header>": "<template field>" }`. Headers
+  match ignoring case, accents and surrounding spaces; unmapped headers are
+  listed in the summary and ignored.
+- The delimiter (comma or semicolon) is auto-detected unless given. Quotes,
+  escaped quotes, a UTF-8 BOM and CRLF are handled.
+- `incluye_iva`: `Sí`/`Si`/`S`/`true`/`1` is `true`; `No`/`N`/`false`/`0` is
+  `false`; anything else is left out (unknown).
+- Prices and stock are passed through as the trimmed raw text, **never cleaned**:
+  `$12.990` stays `$12.990` and ingestion flags it `AMBIGUOUS_PRICE`. Empty cells
+  are omitted. Rows without `codigo_interno` are still emitted so ingestion
+  stores them as `INVALID`.
+- The command prints counts only (rows, emitted, missing id, missing title,
+  unmapped headers), never prices.
+- Typed paths resolve against the directory you ran `pnpm` from. Default paths
+  (`data/catalog/brands.json`, `canonical.json`) resolve against the repository
+  root, so they work from any directory.
+
+Fictitious sample suppliers for a dry run: `examples/pilot-sim/`.
+
 ### Price rule (never guessed)
 
 Prices are never parsed from locale formats. In Chile `12.990` means 12990, so

@@ -1,0 +1,16 @@
+codigo_interno,nombre_producto,marca,precio_por_envase,incluye_iva,stock,codigo_barras_ean,codigo_fabricante,sku,url_producto
+SC-0001,Resina compuesta SimDent Flow A2 jeringa 4 g,SimDent,14290,Sí,Disponible,0210000000027,SD-FLOW-A2,CENTRO-1,https://centro-insumos.example.test/productos/sc-0001
+SC-0002,Resina compuesta Nano A2 jeringa 4 g,,25490,Sí,Disponible,0210000000058,,,https://centro-insumos.example.test/productos/sc-0002
+SC-0003,"Anestesia local Lidosim 2% con epinefrina caja 50 carpules 1,8 ml",Anesim,30500,Sí,Bajo pedido,,,,https://centro-insumos.example.test/productos/sc-0003
+SC-0004,Guantes de nitrilo Protesim talla M caja 100,Protesim,,Sí,Sin stock,0210000000140,,,https://centro-insumos.example.test/productos/sc-0004
+SC-0005,Guantes de nitrilo Protesim talla L caja 100,Protesim,7290,,Disponible,0210000000157,,,https://centro-insumos.example.test/productos/sc-0005
+,Resina compuesta SimDent Flow A3 jeringa 4 g,SimDent,14290,Sí,Disponible,0210000000034,,,https://centro-insumos.example.test/productos/sc-0006
+SC-0007,Adhesivo dental Simlab Bond Universal frasco 5 ml,Simlab Dental,32900,Sí,Disponible,,,,https://centro-insumos.example.test/productos/sc-0007
+SC-0008,Ionómero de vidrio Simlab Ionofix kit,Simlab Dental,,Sí,Bajo pedido,0210000000171,,,https://centro-insumos.example.test/productos/sc-0008
+SC-0009,Resina compuesta Restosim Composit A2 jeringa 4 g,,22490,No,Disponible,,,,https://centro-insumos.example.test/productos/sc-0009
+SC-0010,Resina compuesta SimDent Flow A1 jeringa 4 g,SimDent,14290,Sí,Sin stock,0210000000010,,,https://centro-insumos.example.test/productos/sc-0010
+SC-0011,"Anestesia local Articasim 4% con epinefrina caja 50 carpules 1,8 ml",Anesim,40900,Sí,12,0210000000126,,,https://centro-insumos.example.test/productos/sc-0011
+SC-0012,Guantes de nitrilo Protesim caja 100 unidades,Protesim,7290,Sí,Disponible,,,,https://centro-insumos.example.test/productos/sc-0012
+SC-0013,Resina compuesta Restosim Composit jeringa 4 g,Restosim,22490,Sí,Disponible,,,,https://centro-insumos.example.test/productos/sc-0013
+SC-0014,Guantes de nitrilo Protesim talla S caja 100,Protesim,7290,Sí,Disponible,0210000000133,,,https://centro-insumos.example.test/productos/sc-0014
+SC-0015,Resina compuesta SimDent Nano A3 jeringa 4 g,Sim Dent,25490,Sí,Bajo pedido,0210000000065,,,https://centro-insumos.example.test/productos/sc-0015

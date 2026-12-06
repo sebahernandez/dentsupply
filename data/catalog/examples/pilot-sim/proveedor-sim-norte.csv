@@ -1,0 +1,20 @@
+codigo_interno,nombre_producto,marca,precio_por_envase,incluye_iva,stock,codigo_barras_ean,codigo_fabricante,sku,url_producto
+SN-0001,Resina compuesta SimDent Flow A1 jeringa 4 g,SimDent,13990,Sí,24,0210000000010,SD-FLOW-A1,NORTE-0001,https://norte-dental.example.test/productos/sn-0001
+SN-0002,Resina compuesta SimDent Flow A2 jeringa 4 g,SimDent,13990,Sí,31,0210000000027,SD-FLOW-A2,NORTE-0002,https://norte-dental.example.test/productos/sn-0002
+SN-0003,Resina compuesta SimDent Flow A3 jeringa 4 g,SimDent,13990,Sí,18,0210000000034,SD-FLOW-A3,NORTE-0003,https://norte-dental.example.test/productos/sn-0003
+SN-0004,Resina compuesta SimDent Flow A3.5 jeringa 4 g,SimDent,14490,Sí,9,0210000000041,SD-FLOW-A35,NORTE-0004,https://norte-dental.example.test/productos/sn-0004
+SN-0005,Resina compuesta SimDent Nano A2 jeringa 4 g,SimDent,24990,Sí,15,0210000000058,SD-NANO-A2,NORTE-0005,https://norte-dental.example.test/productos/sn-0005
+SN-0006,Resina compuesta SimDent Nano A3 jeringa 4 g,SimDent,24990,Sí,12,0210000000065,SD-NANO-A3,NORTE-0006,https://norte-dental.example.test/productos/sn-0006
+SN-0007,Resina compuesta SimDent Nano A2 caja 20 compules,SimDent,38990,Sí,7,0210000000072,SD-NANO-A2-C20,NORTE-0007,https://norte-dental.example.test/productos/sn-0007
+SN-0008,Resina compuesta SimDent Nano A3.5 jeringa 4 g,SimDent,25490,Sí,5,0210000000089,,NORTE-0008,https://norte-dental.example.test/productos/sn-0008
+SN-0009,Resina compuesta Restosim Composit A2 jeringa 4 g,Restosim,21990,Sí,20,0210000000096,RS-COMP-A2,NORTE-0009,https://norte-dental.example.test/productos/sn-0009
+SN-0010,Resina compuesta Restosim Composit A3 jeringa 4 g,Restosim,21990,Sí,14,,,NORTE-0010,https://norte-dental.example.test/productos/sn-0010
+SN-0011,Resina compuesta Restosim Composit A3.5 jeringa 4 g,Restosim,22490,Sí,6,0210000000102,,NORTE-0011,https://norte-dental.example.test/productos/sn-0011
+SN-0012,"Anestesia local Anesim Lidosim 2% con epinefrina 1:100.000 caja 50 carpules 1,8 ml",Anesim,29990,Sí,40,0210000000119,AN-LIDO2-50,NORTE-0012,https://norte-dental.example.test/productos/sn-0012
+SN-0013,"Anestesia local Anesim Articasim 4% con epinefrina caja 50 carpules 1,8 ml",Anesim,39990,Sí,22,0210000000126,AN-ARTI4-50,NORTE-0013,https://norte-dental.example.test/productos/sn-0013
+SN-0014,Guantes de nitrilo Protesim talla S caja 100 unidades,Protesim,6990,Sí,120,0210000000133,PT-NIT-S100,NORTE-0014,https://norte-dental.example.test/productos/sn-0014
+SN-0015,Guantes de nitrilo Protesim talla M caja 100 unidades,Protesim,6990,Sí,150,0210000000140,PT-NIT-M100,NORTE-0015,https://norte-dental.example.test/productos/sn-0015
+SN-0016,Guantes de nitrilo Protesim talla L caja 100 unidades,Protesim,6990,Sí,90,0210000000157,PT-NIT-L100,NORTE-0016,https://norte-dental.example.test/productos/sn-0016
+SN-0017,Adhesivo dental Simlab Bond Universal frasco 5 ml,Simlab Dental,31990,Sí,16,0210000000164,SL-BOND-5,NORTE-0017,https://norte-dental.example.test/productos/sn-0017
+SN-0018,Ionómero de vidrio Simlab Ionofix kit polvo 15 g y líquido 10 ml,Simlab Dental,42990,Sí,8,0210000000171,SL-IONO-KIT,NORTE-0018,https://norte-dental.example.test/productos/sn-0018
+SN-0019,Resina compuesta SimDent Flow A2 caja 20 compules,SimDent,32990,Sí,10,0210000000188,SD-FLOW-A2-C20,NORTE-0019,https://norte-dental.example.test/productos/sn-0019

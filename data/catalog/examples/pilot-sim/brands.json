@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "brands": [
+    {
+      "slug": "simdent",
+      "name": "SimDent",
+      "aliases": ["Sim Dent"]
+    },
+    {
+      "slug": "simlab-dental",
+      "name": "Simlab Dental",
+      "aliases": ["Simlab"]
+    },
+    {
+      "slug": "anesim",
+      "name": "Anesim",
+      "aliases": ["Anestezim"]
+    },
+    {
+      "slug": "restosim",
+      "name": "Restosim",
+      "aliases": ["Resto Sim"]
+    },
+    {
+      "slug": "protesim",
+      "name": "Protesim",
+      "aliases": []
+    }
+  ]
+}
