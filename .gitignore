@@ -19,3 +19,6 @@ coverage/
 .turbo/
 .next/
 *.tsbuildinfo
+
+# Supplier catalog files (real prices and stock): never versioned
+data/imports/
