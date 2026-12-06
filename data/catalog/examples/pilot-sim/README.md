@@ -87,3 +87,41 @@ pnpm --filter @dentsupply/catalog cli run-sync --source <sourceId> --file $OUT/n
 
 Repite el paso 3 para `sur` y `centro`. Estos proveedores son ficticios: usa una
 base de desarrollo y bórrala o recréala después del ensayo.
+
+## Borrador del catálogo canónico (`canonical.json`)
+
+Catálogo canónico de los proveedores simulados, armado a partir de sus tres
+archivos y aprobado por el staff el 06-12-2026 (HU-026). Se carga con:
+
+```sh
+pnpm --filter @dentsupply/catalog cli load-canonical --file data/catalog/examples/pilot-sim/canonical.json
+```
+
+### Criterios usados
+
+- **Una variante = una identidad clínica.** El tamaño del envase no crea
+  variantes: la caja de 50 y la de 100 de un mismo producto son la misma
+  variante y llevan ambos GTIN (Lidosim, guantes Protesim).
+- **Jeringa y compule son variantes distintas** (atributo `presentation`):
+  el contenido por unidad es diferente y compararlas por precio unitario sería
+  incorrecto. El contenido de un compule no aparece en ningún archivo, así que
+  esas variantes no lo declaran.
+- **Los identificadores salen solo de lo que declaran los proveedores.** Dos
+  GTIN tienen una sola fuente: Restosim Composit A3 (`0210000000195`, solo
+  sur) y SimDent Nano A3.5 (`0210000000089`, solo norte).
+- **El vasoconstrictor de la anestesia no se modela.** Ninguna publicación
+  simulada es "sin epinefrina"; en el catálogo real hay que agregarlo como
+  atributo antes de que exista una variante sin vasoconstrictor.
+
+### Resultado del matching (53 publicaciones válidas)
+
+| Resultado                 | Filas | Detalle                                                                  |
+| ------------------------- | ----: | ------------------------------------------------------------------------ |
+| EXACT por GTIN            |    45 | Incluye SC-0002, que no trae marca                                       |
+| EXACT por atributos       |     3 | SN-0010, SC-0003, SC-0007 (sin GTIN; marca, línea y atributos completos) |
+| Revisión por empate (TIE) |     4 | SS-0007, SC-0013 (sin tono); SS-0016, SC-0012 (sin talla)                |
+| Sin clasificar            |     1 | SC-0009: sin marca ni GTIN                                               |
+
+La fila de centro sin `codigo_interno` se importa como `INVALID` y no entra al
+matching. Verificado con `load-canonical` en la base local y fijado por
+`packages/catalog/src/domain/pilot-sim-canonical.test.ts`.

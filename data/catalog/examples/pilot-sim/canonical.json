@@ -1,0 +1,372 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "key": "resina-compuesta",
+      "name": "Resina compuesta",
+      "attributes": [
+        {
+          "key": "shade",
+          "label": "Tono",
+          "type": "enum",
+          "values": [
+            { "value": "A1", "aliases": ["A-1"] },
+            { "value": "A2", "aliases": ["A-2"] },
+            { "value": "A3", "aliases": ["A-3"] },
+            { "value": "A3.5", "aliases": ["A3,5", "A-3,5", "A-3.5"] }
+          ]
+        },
+        {
+          "key": "presentation",
+          "label": "Presentación",
+          "type": "enum",
+          "values": [
+            { "value": "jeringa", "aliases": ["jeringas"] },
+            {
+              "value": "compule",
+              "aliases": ["compules", "compula", "compulas"]
+            }
+          ]
+        },
+        {
+          "key": "contentPerUnit",
+          "label": "Contenido por unidad",
+          "type": "content",
+          "unit": "G"
+        }
+      ]
+    },
+    {
+      "key": "anestesia-local",
+      "name": "Anestesia local",
+      "attributes": [
+        {
+          "key": "concentration",
+          "label": "Concentración",
+          "type": "enum",
+          "values": [
+            { "value": "2%", "aliases": [] },
+            { "value": "4%", "aliases": [] }
+          ]
+        },
+        {
+          "key": "contentPerUnit",
+          "label": "Contenido por unidad",
+          "type": "content",
+          "unit": "ML"
+        }
+      ]
+    },
+    {
+      "key": "guantes-examen",
+      "name": "Guantes de examen",
+      "attributes": [
+        {
+          "key": "size",
+          "label": "Talla",
+          "type": "enum",
+          "values": [
+            { "value": "S", "aliases": ["talla S"] },
+            { "value": "M", "aliases": ["talla M"] },
+            { "value": "L", "aliases": ["talla L"] }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "adhesivo-dental",
+      "name": "Adhesivo dental",
+      "attributes": [
+        {
+          "key": "contentPerUnit",
+          "label": "Contenido por unidad",
+          "type": "content",
+          "unit": "ML"
+        }
+      ]
+    },
+    {
+      "key": "ionomero-vidrio",
+      "name": "Ionómero de vidrio",
+      "attributes": [
+        {
+          "key": "presentation",
+          "label": "Presentación",
+          "type": "enum",
+          "values": [{ "value": "kit", "aliases": [] }]
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "key": "simdent-flow",
+      "name": "SimDent Flow",
+      "brand": "simdent",
+      "line": "Flow",
+      "lineAliases": [],
+      "category": "resina-compuesta",
+      "variants": [
+        {
+          "key": "simdent-flow-a1-jeringa-4g",
+          "attributes": {
+            "shade": "A1",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000010"],
+            "manufacturerCodes": ["SD-FLOW-A1"]
+          }
+        },
+        {
+          "key": "simdent-flow-a2-jeringa-4g",
+          "attributes": {
+            "shade": "A2",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000027"],
+            "manufacturerCodes": ["SD-FLOW-A2"]
+          }
+        },
+        {
+          "key": "simdent-flow-a3-jeringa-4g",
+          "attributes": {
+            "shade": "A3",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000034"],
+            "manufacturerCodes": ["SD-FLOW-A3"]
+          }
+        },
+        {
+          "key": "simdent-flow-a35-jeringa-4g",
+          "attributes": {
+            "shade": "A3.5",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000041"],
+            "manufacturerCodes": ["SD-FLOW-A35"]
+          }
+        },
+        {
+          "key": "simdent-flow-a2-compule",
+          "attributes": { "shade": "A2", "presentation": "compule" },
+          "identifiers": {
+            "gtin": ["0210000000188"],
+            "manufacturerCodes": ["SD-FLOW-A2-C20"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "simdent-nano",
+      "name": "SimDent Nano",
+      "brand": "simdent",
+      "line": "Nano",
+      "lineAliases": [],
+      "category": "resina-compuesta",
+      "variants": [
+        {
+          "key": "simdent-nano-a2-jeringa-4g",
+          "attributes": {
+            "shade": "A2",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000058"],
+            "manufacturerCodes": ["SD-NANO-A2"]
+          }
+        },
+        {
+          "key": "simdent-nano-a3-jeringa-4g",
+          "attributes": {
+            "shade": "A3",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000065"],
+            "manufacturerCodes": ["SD-NANO-A3"]
+          }
+        },
+        {
+          "key": "simdent-nano-a35-jeringa-4g",
+          "attributes": {
+            "shade": "A3.5",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": { "gtin": ["0210000000089"], "manufacturerCodes": [] }
+        },
+        {
+          "key": "simdent-nano-a2-compule",
+          "attributes": { "shade": "A2", "presentation": "compule" },
+          "identifiers": {
+            "gtin": ["0210000000072"],
+            "manufacturerCodes": ["SD-NANO-A2-C20"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "restosim-composit",
+      "name": "Restosim Composit",
+      "brand": "restosim",
+      "line": "Composit",
+      "lineAliases": [],
+      "category": "resina-compuesta",
+      "variants": [
+        {
+          "key": "restosim-composit-a2-jeringa-4g",
+          "attributes": {
+            "shade": "A2",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000096"],
+            "manufacturerCodes": ["RS-COMP-A2"]
+          }
+        },
+        {
+          "key": "restosim-composit-a3-jeringa-4g",
+          "attributes": {
+            "shade": "A3",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": { "gtin": ["0210000000195"], "manufacturerCodes": [] }
+        },
+        {
+          "key": "restosim-composit-a35-jeringa-4g",
+          "attributes": {
+            "shade": "A3.5",
+            "presentation": "jeringa",
+            "contentPerUnit": { "amount": "4", "unit": "G" }
+          },
+          "identifiers": { "gtin": ["0210000000102"], "manufacturerCodes": [] }
+        }
+      ]
+    },
+    {
+      "key": "anesim-lidosim",
+      "name": "Anesim Lidosim",
+      "brand": "anesim",
+      "line": "Lidosim",
+      "lineAliases": [],
+      "category": "anestesia-local",
+      "variants": [
+        {
+          "key": "anesim-lidosim-2-1-8ml",
+          "attributes": {
+            "concentration": "2%",
+            "contentPerUnit": { "amount": "1.8", "unit": "ML" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000119", "0210000000201"],
+            "manufacturerCodes": ["AN-LIDO2-50"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "anesim-articasim",
+      "name": "Anesim Articasim",
+      "brand": "anesim",
+      "line": "Articasim",
+      "lineAliases": [],
+      "category": "anestesia-local",
+      "variants": [
+        {
+          "key": "anesim-articasim-4-1-8ml",
+          "attributes": {
+            "concentration": "4%",
+            "contentPerUnit": { "amount": "1.8", "unit": "ML" }
+          },
+          "identifiers": {
+            "gtin": ["0210000000126"],
+            "manufacturerCodes": ["AN-ARTI4-50"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "protesim-nitrilo",
+      "name": "Guantes de nitrilo Protesim",
+      "brand": "protesim",
+      "line": "Nitrilo",
+      "lineAliases": [],
+      "category": "guantes-examen",
+      "variants": [
+        {
+          "key": "protesim-nitrilo-s",
+          "attributes": { "size": "S" },
+          "identifiers": {
+            "gtin": ["0210000000133", "0210000000218"],
+            "manufacturerCodes": ["PT-NIT-S100"]
+          }
+        },
+        {
+          "key": "protesim-nitrilo-m",
+          "attributes": { "size": "M" },
+          "identifiers": {
+            "gtin": ["0210000000140", "0210000000225"],
+            "manufacturerCodes": ["PT-NIT-M100"]
+          }
+        },
+        {
+          "key": "protesim-nitrilo-l",
+          "attributes": { "size": "L" },
+          "identifiers": {
+            "gtin": ["0210000000157", "0210000000232"],
+            "manufacturerCodes": ["PT-NIT-L100"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "simlab-bond-universal",
+      "name": "Simlab Bond Universal",
+      "brand": "simlab-dental",
+      "line": "Bond Universal",
+      "lineAliases": [],
+      "category": "adhesivo-dental",
+      "variants": [
+        {
+          "key": "simlab-bond-universal-5ml",
+          "attributes": { "contentPerUnit": { "amount": "5", "unit": "ML" } },
+          "identifiers": {
+            "gtin": ["0210000000164"],
+            "manufacturerCodes": ["SL-BOND-5"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "simlab-ionofix",
+      "name": "Simlab Ionofix",
+      "brand": "simlab-dental",
+      "line": "Ionofix",
+      "lineAliases": [],
+      "category": "ionomero-vidrio",
+      "variants": [
+        {
+          "key": "simlab-ionofix-kit",
+          "attributes": { "presentation": "kit" },
+          "identifiers": {
+            "gtin": ["0210000000171"],
+            "manufacturerCodes": ["SL-IONO-KIT"]
+          }
+        }
+      ]
+    }
+  ]
+}
